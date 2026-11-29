@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import '../models/exam_models.dart';
 
 /// بيانات تعريف تخطيط ورقة التظليل؛ مستقلة عن QR الطالب الموجود أسفل الورقة.
@@ -93,7 +91,8 @@ class OmrLayoutMetadata {
           (tfCount == 0 && mcqCount == 0) ||
           tfRows != ((tfCount + 19) ~/ 20) * 3 ||
           mcqRows != (mcqCount == 0 ? 0 : 1 + ((mcqCount + 19) ~/ 20) * 5) ||
-          mcqStart != (mcqCount == 0 ? 0 : mcqStart)) {
+          (mcqCount == 0 && mcqStart != 0) ||
+          (mcqCount > 0 && mcqStart != 1 && mcqStart != tfCount + 1)) {
         return null;
       }
       return <String, dynamic>{
