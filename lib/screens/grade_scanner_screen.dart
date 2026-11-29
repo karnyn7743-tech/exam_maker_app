@@ -305,7 +305,14 @@ String _patchSingleCellInXml(
       break;
     }
   }
-  if (!inserted) rowBody += newCell;
+  if (!inserted) {
+    final extensionIndex = rowBody.indexOf('<extLst');
+    if (extensionIndex >= 0) {
+      rowBody = rowBody.replaceRange(extensionIndex, extensionIndex, newCell);
+    } else {
+      rowBody += newCell;
+    }
+  }
 
   final updated = rawSheetXml.replaceRange(
     row.start,
