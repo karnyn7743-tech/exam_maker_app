@@ -62,5 +62,33 @@ void main() {
       expect(metadata['mcqRows'], 11);
       expect(metadata['mcqStart'], 41);
     });
+
+    test('encodes compact QR data and decodes all dynamic layout fields', () {
+      final exam = _exam(trueFalseCount: 15, mcqCount: 12);
+      final encoded = OmrLayoutMetadata.encode(
+        exam: exam,
+        trueFalseCount: 15,
+        mcqCount: 12,
+      );
+      expect(encoded.length, lessThan(60));
+      final decoded = OmrLayoutMetadata.tryDecode(encoded);
+      expect(decoded, isNotNull);
+      expect(decoded!['tfCount'], 15);
+      expect(decoded['mcqCount'], 12);
+      expect(decoded['tfRows'], 3);
+      expect(decoded['mcqRows'], 6);
+      expect(decoded['mcqStart'], 16);
+      OmrLayoutMetadata.validateForExam(
+        metadata: decoded,
+        exam: exam,
+        trueFalseCount: 15,
+        mcqCount: 12,
+      );
+    });
+
+    test('rejects malformed or inconsistent QR row counts', () {
+      expect(OmrLayoutMetadata.tryDecode('OMR1|15|12|2|6|16|a|r'), isNull);
+      expect(OmrLayoutMetadata.tryDecode('not-a-layout-qr'), isNull);
+    });
   });
 }
