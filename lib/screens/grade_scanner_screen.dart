@@ -434,12 +434,12 @@ Uint8List _rebuildCleanXlsxArchive(
       replacedSheet = true;
     } else if (file.isFile && entryPath == 'xl/workbook.xml') {
       var workbookXml = utf8.decode(file.content as List<int>);
-      final calcPrPattern = RegExp(r'<calcPr\\b[^>]*');
+      final calcPrPattern = RegExp(r'<calcPr\b[^>]*');
       final calcPr = calcPrPattern.firstMatch(workbookXml);
       if (calcPr != null) {
         var openingTag = calcPr.group(0)!;
         void setAttribute(String name, String value) {
-          final attribute = RegExp('\\\\b' + name + r'="[^"]*"');
+          final attribute = RegExp('\\b' + name + r'="[^"]*"');
           if (attribute.hasMatch(openingTag)) {
             openingTag = openingTag.replaceFirst(attribute, '$name="$value"');
           } else {
