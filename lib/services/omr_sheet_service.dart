@@ -69,10 +69,13 @@ class OmrSheetService {
     switch (exam.automatedConfig.choiceSymbolType) {
       case ChoiceSymbolType.numbers:
         mcqSymbols = isAr ? ['١', '٢', '٣', '٤'] : ['1', '2', '3', '4'];
+        break;
       case ChoiceSymbolType.englishLetters:
         mcqSymbols = ['A', 'B', 'C', 'D'];
+        break;
       case ChoiceSymbolType.arabicLetters:
         mcqSymbols = isAr ? ['أ', 'ب', 'جـ', 'د'] : ['A', 'B', 'C', 'D'];
+        break;
     }
 
     // تحديد رموز الصح والخطأ
