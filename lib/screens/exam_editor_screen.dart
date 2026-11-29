@@ -963,7 +963,15 @@ class _ExamEditorScreenState extends State<ExamEditorScreen> {
                 if (mcqCount > 0) ...[
                   sectionHeader(isAr ? 'ثانياً: فقرات الاختيار من متعدد (إجمالي ' + mcqCount.toString() + ')' : 'Part 2: Multiple Choice', mcqBulkController, tfCount, mcqCount),
                   const SizedBox(height: 5),
-                  for (int j = 0; j < mcqCount; j++) ...[itemRow(tfCount + j, (isAr ? 'فقرة ' : 'Item ') + (tfCount + j + 1).toString(), mcqOptions), const Divider(height: 7)],
+                  for (int j = 0; j < mcqCount; j++) ...[
+                    itemRow(
+                      tfCount + j,
+                      (isAr ? 'فقرة ' : 'Item ') +
+                          (_exam.automatedConfig.mcqStartNumber + j).toString(),
+                      mcqOptions,
+                    ),
+                    const Divider(height: 7),
+                  ],
                 ],
               ])),
               Container(width: double.infinity, margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.teal.shade50, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.teal.shade200)), child: Text('مجموع درجات فقرات الاختبار: ' + totalMarks.toStringAsFixed(2) + ' درجة', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, color: Colors.teal.shade900))),
