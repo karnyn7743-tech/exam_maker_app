@@ -48,12 +48,15 @@ class OmrAnswerKeyService {
         mcqOptions = exam.isArabic
             ? const ['١', '٢', '٣', '٤']
             : const ['1', '2', '3', '4'];
+        break;
       case ChoiceSymbolType.englishLetters:
         mcqOptions = const ['A', 'B', 'C', 'D'];
+        break;
       case ChoiceSymbolType.arabicLetters:
         mcqOptions = exam.isArabic
             ? const ['أ', 'ب', 'جـ', 'د']
             : const ['A', 'B', 'C', 'D'];
+        break;
     }
 
     String normalize(String value) => value
