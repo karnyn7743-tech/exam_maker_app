@@ -212,6 +212,17 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
     }
   }
 
+  String _excelColumnName(int columnIndex) {
+    var number = columnIndex + 1;
+    var result = '';
+    while (number > 0) {
+      final remainder = (number - 1) % 26;
+      result = String.fromCharCode(65 + remainder) + result;
+      number = (number - 1) ~/ 26;
+    }
+    return result;
+  }
+
   Future<void> _captureAndScan() async {
     if (!_excelLoaded || _cameraController == null ||
         !_cameraController!.value.isInitialized || _isProcessing) return;
@@ -290,14 +301,18 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
         }
       }
       if (!mounted) return;
+      final targetCell = committed.targetColumn == null
+          ? 'غير محدد'
+          : _excelColumnName(committed.targetColumn!);
       final message = switch (committed.status) {
-        OmrCommitStatus.saved => 'تم ترحيل درجة ${scoring.earnedMark.toStringAsFixed(2)} للطالب ${student.name} بنجاح.',
-        OmrCommitStatus.existingMark => 'لم تُستبدل الدرجة السابقة.',
-        OmrCommitStatus.reviewRequired => 'توجد إجابات تحتاج إلى مراجعة قبل الحفظ.',
+        OmrCommitStatus.saved =>
+          'تم حفظ الدرجة ${scoring.earnedMark.toStringAsFixed(2)} للطالب ${committed.studentName ?? student.name} (جلوس ${committed.seatNumber ?? student.seatNo}) في الورقة [$_selectedSheetName]، الفترة [$_selectedPeriod]، العمود $targetCell.',
+        OmrCommitStatus.existingMark => 'توجد درجة سابقة ولم تُستبدل.',
+        OmrCommitStatus.reviewRequired => 'تعذر اعتماد النتيجة بسبب حالة غير صالحة في مفتاح الإجابة.',
         OmrCommitStatus.studentNotFound => 'لم يُعثر على الطالب في كشف الإكسيل.',
         OmrCommitStatus.duplicateStudent => 'رمز الطالب مكرر في كشف الإكسيل.',
-        OmrCommitStatus.invalidPeriod => 'تعذر تحديد عمود فترة الرصد.',
-        OmrCommitStatus.saveFailed => 'تعذر حفظ الدرجة في ملف الإكسيل.',
+        OmrCommitStatus.invalidPeriod => 'تعذر تحديد عمود فترة الرصد: ${committed.error ?? ''}',
+        OmrCommitStatus.saveFailed => 'تعذر حفظ الدرجة في ملف الإكسيل: ${committed.error ?? ''}',
       };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(message), duration: const Duration(seconds: 5),
@@ -407,8 +422,8 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
                   ),
                   Text(
                     result.canBeAutomaticallyFinalized
-                        ? 'النتيجة جاهزة للترحيل إلى $_selectedPeriod.'
-                        : 'لن تُرحّل الدرجة حتى تُعالج جميع الحالات غير الواضحة.',
+                        ? 'يمكن اعتماد الدرجة كما قُرئت؛ الإجابات الخاطئة أو الفارغة أو متعددة التظليل تحتسب صفراً ولا تمنع الحفظ.'
+                        : 'تعذر اعتماد مفتاح الإجابة. راجع المفاتيح المحددة.',
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold,
                         color: result.canBeAutomaticallyFinalized ? Colors.teal : Colors.deepOrange),
                   ),
