@@ -240,6 +240,15 @@ dynamic _getValueAt(
   return _readCellValue(_findCell(rows, column, rowIndex), sharedStrings);
 }
 
+int _columnIndexFromLetters(String letters) {
+  var result = 0;
+  for (final code in letters.toUpperCase().codeUnits) {
+    if (code < 65 || code > 90) continue;
+    result = result * 26 + code - 64;
+  }
+  return result - 1;
+}
+
 String _patchSingleCellInXml(
   String rawSheetXml,
   String ref,
@@ -251,37 +260,60 @@ String _patchSingleCellInXml(
       : gradeVal.toString();
 
   final cellPattern = RegExp(
-    r'<c\b([^>]*\br="' + upperRef + r'"[^>]*)/>|<c\b([^>]*\br="' + upperRef + r'"[^>]*)>.*?</c>',
+    r'<c\\b([^>]*\\br="' + upperRef + r'"[^>]*)/>|<c\\b([^>]*\\br="' + upperRef + r'"[^>]*)>(.*?)</c>',
     dotAll: true,
   );
 
   String buildCellTag(String attrs) {
-    final cleanAttrs = attrs.replaceAll(RegExp(r'\s*\bt="[^"]*"'), '');
+    final cleanAttrs = attrs.replaceAll(RegExp(r'\\s*\\bt="[^"]*"'), '');
     return '<c$cleanAttrs><v>$formatted</v></c>';
   }
 
-  if (cellPattern.hasMatch(rawSheetXml)) {
-    return rawSheetXml.replaceFirstMapped(cellPattern, (m) {
-      final attrs = m.group(1) ?? m.group(2) ?? '';
-      return buildCellTag(attrs);
-    });
+  final existing = cellPattern.firstMatch(rawSheetXml);
+  if (existing != null) {
+    if ((existing.group(3) ?? '').contains('<f')) {
+      throw Exception('عمود الدرجة المحدد يحتوي على معادلة؛ أوقف الحفظ لحماية معادلات المصنف.');
+    }
+    final attrs = existing.group(1) ?? existing.group(2) ?? '';
+    return rawSheetXml.replaceRange(existing.start, existing.end, buildCellTag(attrs));
   }
 
-  final rowMatch = RegExp(r'(\d+)$').firstMatch(upperRef);
-  if (rowMatch != null) {
-    final rowNum = rowMatch.group(1)!;
-    final rowEndPattern = RegExp(
-      r'(<row\b[^>]*\br="' + rowNum + r'"[^>]*>.*?)(</row>)',
-      dotAll: true,
-    );
-    if (rowEndPattern.hasMatch(rawSheetXml)) {
-      return rawSheetXml.replaceFirstMapped(rowEndPattern, (m) {
-        return '${m.group(1)}${buildCellTag(' r="$upperRef"')}${m.group(2)}';
-      });
+  final rowMatch = RegExp(r'(\\d+)$').firstMatch(upperRef);
+  if (rowMatch == null) throw Exception('مرجع خلية الدرجة غير صالح: $upperRef');
+  final rowNum = rowMatch.group(1)!;
+  final columnLetters = upperRef.replaceFirst(RegExp(r'\\d+$'), '');
+  final targetColumn = _columnIndexFromLetters(columnLetters);
+  final rowPattern = RegExp(
+    r'(<row\\b[^>]*\\br="' + rowNum + r'"[^>]*>)(.*?)(</row>)',
+    dotAll: true,
+  );
+  final row = rowPattern.firstMatch(rawSheetXml);
+  if (row == null) throw Exception('تعذر العثور على صف الطالب رقم $rowNum داخل ورقة Excel.');
+
+  var rowBody = row.group(2)!;
+  final newCell = '<c r="$upperRef"><v>$formatted</v></c>';
+  final cells = RegExp(
+    r'<c\\b[^>]*\\br="([A-Z]+)\\d+"[^>]*(?:/>|>.*?</c>)',
+    dotAll: true,
+  ).allMatches(rowBody).toList();
+  var inserted = false;
+  for (final cell in cells) {
+    final letters = cell.group(1);
+    if (letters != null && _columnIndexFromLetters(letters) > targetColumn) {
+      rowBody = rowBody.replaceRange(cell.start, cell.start, newCell);
+      inserted = true;
+      break;
     }
   }
+  if (!inserted) rowBody += newCell;
 
-  return rawSheetXml;
+  final updated = rawSheetXml.replaceRange(
+    row.start,
+    row.end,
+    row.group(1)! + rowBody + row.group(3)!,
+  );
+  XmlDocument.parse(updated);
+  return updated;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -389,74 +421,37 @@ Uint8List _rebuildCleanXlsxArchive(
   String updatedSheetPath,
   String updatedSheetXmlString,
 ) {
+  XmlDocument.parse(updatedSheetXmlString);
   final cleanArchive = Archive();
   final normalizedUpdatedPath = _normalizeZipPath(updatedSheetPath);
+  var replacedSheet = false;
 
   for (final file in originalArchive.files) {
-    if (!file.isFile) continue;
-    final entryPath = _normalizeZipPath(file.name);
-
-    // حذف calcChain.xml حتى يعيد Excel حساب المعادلات (مثل المجاميع والمحصلات) تلقائياً بسلام
-    if (entryPath == 'xl/calcChain.xml') continue;
-
-    if (entryPath == normalizedUpdatedPath) {
+    if (file.isFile && _normalizeZipPath(file.name) == normalizedUpdatedPath) {
       final bytes = utf8.encode(updatedSheetXmlString);
       cleanArchive.addFile(ArchiveFile(file.name, bytes.length, bytes));
-      continue;
+      replacedSheet = true;
+    } else {
+      // لا نحذف calcChain ولا نعيد كتابة workbook.xml أو علاقاته؛ نحافظ
+      // على جميع أجزاء XLSX/XLSM كما هي ونستبدل XML ورقة المادة فقط.
+      cleanArchive.addFile(file);
     }
-
-    if (entryPath == 'xl/workbook.xml') {
-      String rawXml = utf8.decode(file.content as List<int>);
-      if (rawXml.contains('<calcPr')) {
-        if (rawXml.contains('fullCalcOnLoad=')) {
-          rawXml = rawXml.replaceAll(
-            RegExp(r'fullCalcOnLoad="[^"]*"'),
-            'fullCalcOnLoad="1"',
-          );
-        } else {
-          rawXml = rawXml.replaceFirst(
-            '<calcPr',
-            '<calcPr fullCalcOnLoad="1"',
-          );
-        }
-      }
-      final bytes = utf8.encode(rawXml);
-      cleanArchive.addFile(ArchiveFile(file.name, bytes.length, bytes));
-      continue;
-    }
-
-    if (entryPath == '[Content_Types].xml') {
-      final rawXml = utf8.decode(file.content as List<int>);
-      final cleaned = rawXml.replaceAll(
-        RegExp(r'<Override[^>]*PartName="/xl/calcChain\.xml"[^>]*/?>'),
-        '',
-      );
-      final bytes = utf8.encode(cleaned);
-      cleanArchive.addFile(ArchiveFile(file.name, bytes.length, bytes));
-      continue;
-    }
-
-    if (entryPath == 'xl/_rels/workbook.xml.rels') {
-      final rawXml = utf8.decode(file.content as List<int>);
-      final cleaned = rawXml.replaceAll(
-        RegExp(r'<Relationship[^>]*Target="calcChain\.xml"[^>]*/?>'),
-        '',
-      );
-      final bytes = utf8.encode(cleaned);
-      cleanArchive.addFile(ArchiveFile(file.name, bytes.length, bytes));
-      continue;
-    }
-
-    // بقية أوراق العمل وملفات الأنماط تبقى كما هي 100% دون أي تعديل
-    final rawContent = file.content as List<int>;
-    cleanArchive.addFile(ArchiveFile(file.name, rawContent.length, rawContent));
   }
 
+  if (!replacedSheet) {
+    throw Exception('تعذر استبدال ورقة المادة داخل حزمة Excel.');
+  }
   final encoded = ZipEncoder().encode(cleanArchive);
-  if (encoded == null) {
-    throw Exception('فشل ضغط الملف المحدث.');
+  if (encoded == null) throw Exception('فشل ضغط الملف المحدث.');
+  final result = Uint8List.fromList(encoded);
+
+  final checkArchive = ZipDecoder().decodeBytes(result);
+  if (checkArchive.findFile('xl/workbook.xml') == null ||
+      checkArchive.findFile('xl/_rels/workbook.xml.rels') == null ||
+      checkArchive.findFile(normalizedUpdatedPath) == null) {
+    throw Exception('فشل التحقق من بنية المصنف بعد تعديل الدرجة.');
   }
-  return Uint8List.fromList(encoded);
+  return result;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -659,16 +654,68 @@ Map<String, dynamic> _saveGradeIsolate(Map<String, dynamic> args) {
     }
 
     final cellRef = _cellReference(targetCol, targetRow);
+    final studentName = _getValueAt(rows, 1, targetRow, sharedStrings)?.toString() ?? '';
+    final seatNo = _getValueAt(rows, 0, targetRow, sharedStrings)?.toString() ?? '';
     final patchedXml = _patchSingleCellInXml(rawSheetXml, cellRef, gradeVal);
     final updatedWithFormulasXml =
         _updateSourceRowCachedFormulas(patchedXml, targetRow, sharedStrings);
+    XmlDocument.parse(updatedWithFormulasXml);
+    final verifyDocument = XmlDocument.parse(updatedWithFormulasXml);
+    final verifyRows = _getRows(verifyDocument);
+    final writtenValue = _getValueAt(verifyRows, targetCol, targetRow, sharedStrings);
+    final writtenNumber = double.tryParse(writtenValue?.toString() ?? '');
+    if (writtenNumber == null || (writtenNumber - gradeVal).abs() > 0.0001) {
+      throw Exception('لم تُكتب الدرجة في الخلية المستهدفة داخل نسخة المعالجة.');
+    }
     final encodedData =
         _rebuildCleanXlsxArchive(archive, sheetPath, updatedWithFormulasXml);
 
-    // تعاد البايتات المعدلة إلى الواجهة ليتم حفظها في مرجع الملف الأصلي نفسه.
-    return {'success': true, 'updatedBytes': encodedData};
+    return {
+      'success': true,
+      'updatedBytes': encodedData,
+      'targetRow': targetRow,
+      'targetCol': targetCol,
+      'cellRef': cellRef,
+      'studentName': studentName,
+      'seatNo': seatNo,
+    };
   } catch (e) {
     return {'success': false, 'message': 'خطأ في الحفظ: $e'};
+  }
+}
+
+Map<String, dynamic> _verifySavedGradeIsolate(Map<String, dynamic> args) {
+  try {
+    final Uint8List bytes = args['bytes'];
+    final String sheetName = args['sheetName'];
+    final String secretCode = args['secretCode'];
+    final int targetCol = args['targetCol'];
+    final double gradeVal = args['gradeVal'];
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final sheetPath = _getWorksheetPath(archive, sheetName);
+    final document = _readXml(archive, sheetPath);
+    final rows = _getRows(document);
+    final sharedStrings = _readSharedStrings(archive);
+    final maxRow = rows.keys.isEmpty ? 0 : rows.keys.reduce(math.max);
+    var matchedRow = -1;
+    var matches = 0;
+    for (var row = 3; row <= maxRow; row++) {
+      final code = _getValueAt(rows, 3, row, sharedStrings);
+      if (code != null && _normalizeSecretCode(code) == _normalizeSecretCode(secretCode)) {
+        matchedRow = row;
+        matches++;
+      }
+    }
+    if (matches != 1) return {'verified': false, 'reason': 'تعذر تحديد صف الطالب بصورة فريدة.'};
+    final value = _getValueAt(rows, targetCol, matchedRow, sharedStrings);
+    final number = double.tryParse(value?.toString() ?? '');
+    return {
+      'verified': number != null && (number - gradeVal).abs() <= 0.0001,
+      'row': matchedRow + 1,
+      'value': value?.toString(),
+    };
+  } catch (e) {
+    return {'verified': false, 'reason': e.toString()};
   }
 }
 
@@ -989,7 +1036,9 @@ class _GradeScannerScreenState extends State<GradeScannerScreen> {
       return;
     }
 
-    final double? gradeVal = double.tryParse(_convertArabicHindiDigits(_gradeController.text.trim()));
+    final double? gradeVal = double.tryParse(
+      _convertArabicHindiDigits(_gradeController.text.trim()),
+    );
     if (gradeVal == null) {
       _showSnack('⚠️ الدرجة غير صحيحة');
       return;
@@ -1015,7 +1064,6 @@ class _GradeScannerScreenState extends State<GradeScannerScreen> {
     }
 
     setState(() => _isLoading = true);
-
     try {
       final originalBytes = await ExcelFileAccessService.readBytes(_excelFilePath!);
       final result = await compute(_saveGradeIsolate, {
@@ -1029,6 +1077,30 @@ class _GradeScannerScreenState extends State<GradeScannerScreen> {
       if (result['success'] == true) {
         final updatedBytes = result['updatedBytes'] as Uint8List;
         await ExcelFileAccessService.writeBytes(_excelFilePath!, updatedBytes);
+
+        final readBack = await ExcelFileAccessService.readBytes(_excelFilePath!);
+        final verification = await compute(_verifySavedGradeIsolate, {
+          'bytes': readBack,
+          'sheetName': _selectedSheet!,
+          'secretCode': _secretCode,
+          'targetCol': result['targetCol'] as int,
+          'gradeVal': gradeVal,
+        });
+        if (verification['verified'] != true) {
+          await ExcelFileAccessService.writeBytes(_excelFilePath!, originalBytes);
+          throw Exception(
+            'لم يتم العثور على الدرجة في موضعها بعد إعادة فتح المصنف؛ تمت استعادة النسخة السابقة. ${verification['reason'] ?? ''}',
+          );
+        }
+
+        final studentName = (result['studentName'] ?? '').toString();
+        final seatNo = (result['seatNo'] ?? '').toString();
+        final cellRef = _cellReference(
+          result['targetCol'] as int,
+          result['targetRow'] as int,
+        );
+        final fileName = _excelFileName ?? 'ملف Excel المحدد';
+
         setState(() {
           _scannedStudentsCount++;
           _secretCode = '';
@@ -1036,12 +1108,14 @@ class _GradeScannerScreenState extends State<GradeScannerScreen> {
           _gradeController.clear();
         });
         _showSnack(
-            '✅ تم حفظ الدرجة ($gradeVal) في ($_selectedMonthOrSubject) مع بقاء جميع الدوال');
+          'تم حفظ الدرجة ($gradeVal) والتحقق منها للطالب $studentName (جلوس $seatNo)، '
+          'في الملف [$fileName]، الورقة [$_selectedSheet]، الفترة [$_selectedMonthOrSubject]، الخلية [$cellRef].',
+        );
       } else if (result['message'] == 'رصد مسبق') {
         _showDialogAlert(
           title: '⚠️ رصد مسبق!',
           message:
-              'الطالب ($_secretCode) تم رصده مسبقاً في ($_selectedMonthOrSubject) بدرجة (${result['existingText']}).\n\nإذا أردت تعديل الدرجة، امسحها يدوياً.',
+              'الطالب ($_secretCode) تم رصده مسبقاً في ($_selectedMonthOrSubject) بدرجة (${result['existingText']}).\\n\\nإذا أردت تعديل الدرجة، امسحها يدوياً.',
         );
       } else {
         _showSnack('❌ ${result['message']}');
