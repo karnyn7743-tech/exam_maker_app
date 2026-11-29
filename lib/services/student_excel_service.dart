@@ -792,6 +792,30 @@ class StudentExcelService {
   }
 
   /// القيم المعادة: saved, alreadyExists, studentNotFound, duplicateStudent, invalidTarget, error.
+  static Future<int?> findStudentRowNumber({
+    required String filePath,
+    required String sheetName,
+    required String secretCode,
+  }) async {
+    final bytes = await ExcelFileAccessService.readBytes(filePath);
+    final excel = Excel.decodeBytes(_fixExcelDimensions(bytes));
+    final sheet = excel.tables[sheetName];
+    if (sheet == null) return null;
+    final normalizedSecret = normalizeSecretCode(secretCode);
+    int? foundRow;
+    for (var row = 3; row < sheet.maxRows; row++) {
+      final code = _extractCleanText(
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: row)),
+      );
+      if (normalizeSecretCode(code) != normalizedSecret) continue;
+      if (foundRow != null) {
+        throw Exception('رمز الطالب مكرر في ورقة Excel ولا يمكن تحديد صف واحد.');
+      }
+      foundRow = row + 1;
+    }
+    return foundRow;
+  }
+
   static Future<String> saveOmrMarkToExcel({
     required String filePath,
     required String secretCode,
