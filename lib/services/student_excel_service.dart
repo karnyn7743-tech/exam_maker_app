@@ -729,6 +729,9 @@ class StudentExcelService {
           if (RegExp(r'<f(?:\s|>)').hasMatch(cellXml)) {
             throw Exception('عمود الدرجة المحدد يحتوي على معادلة؛ أوقف الحفظ لحماية معادلات ملف Excel.');
           }
+          if (cellXml.contains('<is')) {
+            throw Exception('خلية الدرجة تحتوي على نص منسق؛ أوقف الحفظ لحماية تنسيق المصنف.');
+          }
           final valuePattern = RegExp(r'<v(?:\s[^>]*)?>.*?</v>', dotAll: true);
           final valueXml = '<v>' + mark.toString() + '</v>';
           if (valuePattern.hasMatch(cellXml)) {
@@ -754,7 +757,14 @@ class StudentExcelService {
             break;
           }
         }
-        if (!inserted) rowBody = rowBody + newCell;
+        if (!inserted) {
+          final extensionIndex = rowBody.indexOf('<extLst');
+          if (extensionIndex >= 0) {
+            rowBody = rowBody.replaceRange(extensionIndex, extensionIndex, newCell);
+          } else {
+            rowBody = rowBody + newCell;
+          }
+        }
       }
       return rowOpen + rowBody + rowClose;
     });
