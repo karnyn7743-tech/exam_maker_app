@@ -343,6 +343,8 @@ Uint8List _rebuildCleanXlsxArchive(
       final calcPr = calcPrPattern.firstMatch(workbookXml);
       if (calcPr != null) {
         var openingTag = calcPr.group(0)!;
+        final selfClosing = openingTag.endsWith('/');
+        if (selfClosing) openingTag = openingTag.substring(0, openingTag.length - 1);
         void setAttribute(String name, String value) {
           final attribute = RegExp('\\b' + name + r'="[^"]*"');
           if (attribute.hasMatch(openingTag)) {
@@ -354,6 +356,7 @@ Uint8List _rebuildCleanXlsxArchive(
         setAttribute('calcMode', 'auto');
         setAttribute('fullCalcOnLoad', '1');
         setAttribute('forceFullCalc', '1');
+        if (selfClosing) openingTag += '/';
         workbookXml = workbookXml.replaceRange(calcPr.start, calcPr.end, openingTag);
       }
       XmlDocument.parse(workbookXml);
