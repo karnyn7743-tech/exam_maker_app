@@ -208,7 +208,9 @@ class OmrSheetService {
     );
 
     return pw.Container(
-      height: 54,
+      // Three 12pt text lines plus divider need more than the former 54pt.
+      // Keep the layout QR centered while preventing the student row clipping.
+      height: 70,
       padding: const pw.EdgeInsets.symmetric(horizontal: 2, vertical: 1),
       child: pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
