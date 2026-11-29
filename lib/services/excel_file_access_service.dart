@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
+import 'package:xml/xml.dart';
 
 class ExcelFileSelection {
   final String reference;
@@ -11,7 +14,7 @@ class ExcelFileSelection {
 }
 
 /// Reads and writes the selected workbook through its original Android document URI.
-/// No working copy is created: writes are sent back to the same provider URI.
+/// Every write is validated after read-back; the previous bytes are restored on failure.
 class ExcelFileAccessService {
   static const MethodChannel _channel =
       MethodChannel('com.fawaz.exam_maker_app/document_pdf');
@@ -75,9 +78,49 @@ class ExcelFileAccessService {
     }
   }
 
-  static Future<void> writeBytes(String reference, Uint8List bytes) async {
-    if (bytes.isEmpty) throw Exception('لا توجد بيانات صالحة لحفظها في Excel.');
+  static Set<String> _validateAndListEntries(Uint8List bytes) {
+    if (bytes.length < 100) {
+      throw Exception('بيانات ملف Excel الناتج أقصر من الحد المتوقع.');
+    }
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final files = archive.files.where((file) => file.isFile).toList();
+    final names = files.map((file) => file.name.replaceAll('\\\\', '/')).toSet();
 
+    for (final required in [
+      '[Content_Types].xml',
+      'xl/workbook.xml',
+      'xl/_rels/workbook.xml.rels',
+    ]) {
+      if (!names.contains(required)) {
+        throw Exception('ملف Excel يفتقد المكوّن الأساسي: $required');
+      }
+    }
+
+    final workbookFile = archive.findFile('xl/workbook.xml');
+    if (workbookFile == null) throw Exception('تعذر قراءة بنية المصنف.');
+    final workbook = XmlDocument.parse(
+      utf8.decode(workbookFile.content as List<int>),
+    );
+    final sheets = workbook.descendants
+        .whereType<XmlElement>()
+        .where((element) => element.name.local == 'sheet')
+        .toList();
+    if (sheets.isEmpty) throw Exception('ملف Excel لا يحتوي على أوراق عمل.');
+
+    final worksheetNames = names.where((name) =>
+        name.startsWith('xl/worksheets/') && name.endsWith('.xml'));
+    if (worksheetNames.isEmpty) {
+      throw Exception('ملف Excel لا يحتوي على ملفات أوراق العمل.');
+    }
+    for (final name in worksheetNames) {
+      final sheetFile = archive.findFile(name);
+      if (sheetFile == null) throw Exception('تعذر العثور على ورقة العمل $name.');
+      XmlDocument.parse(utf8.decode(sheetFile.content as List<int>));
+    }
+    return names;
+  }
+
+  static Future<void> _writeRaw(String reference, Uint8List bytes) async {
     if (isDocumentUri(reference)) {
       final saved = await _channel.invokeMethod<bool>(
         'writeExcelDocument',
@@ -94,5 +137,47 @@ class ExcelFileAccessService {
       throw Exception('ملف Excel الأصلي غير موجود لحفظ التغييرات.');
     }
     await file.writeAsBytes(bytes, flush: true);
+  }
+
+  static Future<void> writeBytes(String reference, Uint8List bytes) async {
+    if (bytes.isEmpty) throw Exception('لا توجد بيانات صالحة لحفظها في Excel.');
+
+    final backup = await readBytes(reference);
+    final backupEntries = _validateAndListEntries(backup);
+    final newEntries = _validateAndListEntries(bytes);
+    if (!newEntries.containsAll(backupEntries.where((name) =>
+        name != 'xl/calcChain.xml')) ||
+        !backupEntries.containsAll(newEntries.where((name) =>
+            name != 'xl/calcChain.xml'))) {
+      throw Exception('تغيرت مكونات المصنف على نحو غير متوقع؛ أُوقف الحفظ لحماية الملف الأصلي.');
+    }
+
+    try {
+      await _writeRaw(reference, bytes);
+      final readBack = await readBytes(reference);
+      final savedEntries = _validateAndListEntries(readBack);
+      if (!savedEntries.containsAll(newEntries) ||
+          !newEntries.containsAll(savedEntries)) {
+        throw Exception('لم تتطابق مكونات الملف بعد إعادة قراءته.');
+      }
+    } catch (error) {
+      try {
+        await _writeRaw(reference, backup);
+        final restored = await readBytes(reference);
+        final restoredEntries = _validateAndListEntries(restored);
+        if (!restoredEntries.containsAll(backupEntries) ||
+            !backupEntries.containsAll(restoredEntries)) {
+          throw Exception('لم تتطابق النسخة المستعادة مع النسخة الأصلية.');
+        }
+      } catch (restoreError) {
+        throw Exception(
+          'فشل حفظ ملف Excel، وتعذر تأكيد استعادة النسخة السابقة. '
+          'لا تستخدم الملف قبل فحصه. تفاصيل الحفظ: $error. تفاصيل الاستعادة: $restoreError',
+        );
+      }
+      throw Exception(
+        'فشل التحقق من الحفظ؛ تمت استعادة النسخة السابقة من ملف Excel. التفاصيل: $error',
+      );
+    }
   }
 }
