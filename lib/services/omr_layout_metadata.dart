@@ -45,20 +45,69 @@ class OmrLayoutMetadata {
     required ExamModel exam,
     required int trueFalseCount,
     required int mcqCount,
-  }) =>
-      jsonEncode(build(
-        exam: exam,
-        trueFalseCount: trueFalseCount,
-        mcqCount: mcqCount,
-      ));
+  }) {
+    // حمولة مختصرة لتقليل كثافة QR العلوي وتحسين قراءته من مسافة التصوير.
+    final data = build(
+      exam: exam,
+      trueFalseCount: trueFalseCount,
+      mcqCount: mcqCount,
+    );
+    final choiceCode = data['choice'] == ChoiceSymbolType.numbers.name
+        ? 'n'
+        : data['choice'] == ChoiceSymbolType.englishLetters.name
+            ? 'e'
+            : 'a';
+    return [
+      'OMR1',
+      data['tfCount'],
+      data['mcqCount'],
+      data['tfRows'],
+      data['mcqRows'],
+      data['mcqStart'],
+      choiceCode,
+      data['direction'] == 'rtl' ? 'r' : 'l',
+    ].join('|');
+  }
 
   static Map<String, dynamic>? tryDecode(String rawValue) {
     try {
-      final decoded = jsonDecode(rawValue);
-      if (decoded is! Map) return null;
-      final map = Map<String, dynamic>.from(decoded);
-      if (map['kind'] != kind) return null;
-      return map;
+      final parts = rawValue.split('|');
+      if (parts.length != 8 || parts[0] != 'OMR1') return null;
+      final tfCount = int.parse(parts[1]);
+      final mcqCount = int.parse(parts[2]);
+      final tfRows = int.parse(parts[3]);
+      final mcqRows = int.parse(parts[4]);
+      final mcqStart = int.parse(parts[5]);
+      final choice = switch (parts[6]) {
+        'n' => ChoiceSymbolType.numbers.name,
+        'e' => ChoiceSymbolType.englishLetters.name,
+        'a' => ChoiceSymbolType.arabicLetters.name,
+        _ => throw const FormatException('رمز نوع البدائل غير صالح.'),
+      };
+      final direction = switch (parts[7]) {
+        'r' => 'rtl',
+        'l' => 'ltr',
+        _ => throw const FormatException('رمز الاتجاه غير صالح.'),
+      };
+      if (tfCount < 0 || tfCount > 40 || mcqCount < 0 || mcqCount > 40 ||
+          (tfCount == 0 && mcqCount == 0) ||
+          tfRows != ((tfCount + 19) ~/ 20) * 3 ||
+          mcqRows != (mcqCount == 0 ? 0 : 1 + ((mcqCount + 19) ~/ 20) * 5) ||
+          mcqStart != (mcqCount == 0 ? 0 : mcqStart)) {
+        return null;
+      }
+      return <String, dynamic>{
+        'kind': kind,
+        'version': currentVersion,
+        'paper': 'A5',
+        'tfCount': tfCount,
+        'mcqCount': mcqCount,
+        'tfRows': tfRows,
+        'mcqRows': mcqRows,
+        'mcqStart': mcqStart,
+        'choice': choice,
+        'direction': direction,
+      };
     } catch (_) {
       return null;
     }
