@@ -17,6 +17,7 @@ class OmrCommitResult {
   final String? studentName;
   final String? seatNumber;
   final int? targetColumn;
+  final int? targetRowNumber;
   final String? error;
 
   const OmrCommitResult(
@@ -24,6 +25,7 @@ class OmrCommitResult {
     this.studentName,
     this.seatNumber,
     this.targetColumn,
+    this.targetRowNumber,
     this.error,
   });
 }
@@ -81,6 +83,15 @@ class OmrResultCommitService {
         );
       }
 
+      final targetRowNumber = await StudentExcelService.findStudentRowNumber(
+        filePath: excelPath,
+        sheetName: sheetName,
+        secretCode: qrSecretCode,
+      );
+      if (targetRowNumber == null) {
+        return const OmrCommitResult(OmrCommitStatus.studentNotFound);
+      }
+
       final saved = await StudentExcelService.saveOmrMarkToExcel(
         filePath: excelPath,
         secretCode: qrSecretCode,
@@ -101,6 +112,7 @@ class OmrResultCommitService {
         studentName: student.name,
         seatNumber: student.seatNo,
         targetColumn: column,
+        targetRowNumber: targetRowNumber,
         error: status == OmrCommitStatus.saveFailed ? saved : null,
       );
     } catch (e) {
