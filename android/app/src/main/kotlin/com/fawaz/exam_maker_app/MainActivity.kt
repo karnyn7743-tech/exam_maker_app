@@ -30,6 +30,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.fawaz.exam_maker_app/document_pdf"
@@ -113,10 +114,26 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         try {
-                            contentResolver.openOutputStream(Uri.parse(uriText), "wt")?.use { stream ->
-                                stream.write(bytes)
-                                stream.flush()
-                            } ?: throw IllegalStateException("مزود الملفات لا يسمح بالكتابة إلى الملف الأصلي.")
+                            val uri = Uri.parse(uriText)
+                            try {
+                                val descriptor = contentResolver.openFileDescriptor(uri, "rwt")
+                                    ?: throw IllegalStateException("تعذر فتح الملف للكتابة الآمنة.")
+                                descriptor.use { parcel ->
+                                    FileOutputStream(parcel.fileDescriptor).use { stream ->
+                                        stream.write(bytes)
+                                        stream.flush()
+                                        stream.fd.sync()
+                                    }
+                                }
+                            } catch (descriptorError: Exception) {
+                                // Fallback لبعض مزودي المستندات الذين لا يدعمون openFileDescriptor.
+                                contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+                                    stream.write(bytes)
+                                    stream.flush()
+                                } ?: throw IllegalStateException(
+                                    "مزود الملفات لا يسمح بالكتابة إلى الملف الأصلي: ${descriptorError.message}"
+                                )
+                            }
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("EXCEL_WRITE_FAILED", e.message ?: "تعذر تحديث ملف Excel الأصلي.", null)
