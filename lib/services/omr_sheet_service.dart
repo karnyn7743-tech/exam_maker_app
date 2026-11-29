@@ -295,13 +295,13 @@ class OmrSheetService {
     if (tfCount > 0) {
       final firstCount = tfCount > 20 ? 20 : tfCount;
       rows.add(_buildNumberRow(firstCount, 1, isAr, ttf));
-      rows.add(_buildOptionRow(firstCount, tfSymbols[0], ttf));
-      rows.add(_buildOptionRow(firstCount, tfSymbols[1], ttf));
+      rows.add(_buildOptionRow(firstCount, tfSymbols[0], isAr, ttf));
+      rows.add(_buildOptionRow(firstCount, tfSymbols[1], isAr, ttf));
       if (tfCount > 20) {
         final secondCount = tfCount - 20;
         rows.add(_buildNumberRow(secondCount, 21, isAr, ttf));
-        rows.add(_buildOptionRow(secondCount, tfSymbols[0], ttf));
-        rows.add(_buildOptionRow(secondCount, tfSymbols[1], ttf));
+        rows.add(_buildOptionRow(secondCount, tfSymbols[0], isAr, ttf));
+        rows.add(_buildOptionRow(secondCount, tfSymbols[1], isAr, ttf));
       }
     }
 
@@ -327,13 +327,13 @@ class OmrSheetService {
       final firstCount = mcqCount > 20 ? 20 : mcqCount;
       rows.add(_buildNumberRow(firstCount, mcqStartNumber, isAr, ttf));
       for (final symbol in mcqSymbols) {
-        rows.add(_buildOptionRow(firstCount, symbol, ttf));
+        rows.add(_buildOptionRow(firstCount, symbol, isAr, ttf));
       }
       if (mcqCount > 20) {
         final secondCount = mcqCount - 20;
         rows.add(_buildNumberRow(secondCount, mcqStartNumber + 20, isAr, ttf));
         for (final symbol in mcqSymbols) {
-          rows.add(_buildOptionRow(secondCount, symbol, ttf));
+          rows.add(_buildOptionRow(secondCount, symbol, isAr, ttf));
         }
       }
     }
@@ -379,12 +379,13 @@ class OmrSheetService {
   static pw.Widget _buildOptionRow(
     int count,
     String symbol,
+    bool isAr,
     pw.Font ttf,
   ) {
     return pw.Container(
       height: 22,
       child: pw.Directionality(
-        textDirection: pw.TextDirection.rtl,
+        textDirection: isAr ? pw.TextDirection.rtl : pw.TextDirection.ltr,
         child: pw.Row(
           children: List<pw.Widget>.generate(
             count,
