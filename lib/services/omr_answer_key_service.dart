@@ -59,7 +59,7 @@ class OmrAnswerKeyService {
     String normalize(String value) => value
         .trim()
         .replaceAll('ـ', '')
-        .replaceAll(RegExp(r'[\\u064B-\\u0652\\u200B-\\u200F\\uFEFF\\s]'), '')
+        .replaceAll(RegExp(r'[\u064B-\u0652\u200B-\u200F\uFEFF\s]'), '')
         .toUpperCase();
 
     final normalizedTf = tfOptions.map(normalize).toSet();
