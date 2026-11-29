@@ -66,10 +66,13 @@ class OmrSheetService {
 
     // تحديد رموز خيارات الاختيار من متعدد بدقة بناءً على اللغة ونمط الرموز
     final List<String> mcqSymbols;
-    if (exam.automatedConfig.choiceSymbolType == ChoiceSymbolType.numbers) {
-      mcqSymbols = isAr ? ['١', '٢', '٣', '٤'] : ['1', '2', '3', '4'];
-    } else {
-      mcqSymbols = isAr ? ['أ', 'ب', 'جـ', 'د'] : ['A', 'B', 'C', 'D'];
+    switch (exam.automatedConfig.choiceSymbolType) {
+      case ChoiceSymbolType.numbers:
+        mcqSymbols = isAr ? ['١', '٢', '٣', '٤'] : ['1', '2', '3', '4'];
+      case ChoiceSymbolType.englishLetters:
+        mcqSymbols = ['A', 'B', 'C', 'D'];
+      case ChoiceSymbolType.arabicLetters:
+        mcqSymbols = isAr ? ['أ', 'ب', 'جـ', 'د'] : ['A', 'B', 'C', 'D'];
     }
 
     // تحديد رموز الصح والخطأ
