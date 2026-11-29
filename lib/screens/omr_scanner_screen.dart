@@ -265,7 +265,7 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
       if (isA5Layout) {
         final answerKey = OmrAnswerKeyService.resolve(widget.exam);
         OmrLayoutMetadata.validateForExam(
-          metadata: layoutMetadata,
+          metadata: layoutMetadata!,
           exam: widget.exam,
           trueFalseCount: answerKey.trueFalseCount,
           mcqCount: answerKey.mcqCount,
