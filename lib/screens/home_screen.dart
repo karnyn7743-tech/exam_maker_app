@@ -527,6 +527,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     ChoiceSymbolType symbolType =
         ChoiceSymbolType.arabicLetters;
+    bool mcqContinuesNumbering = true;
 
     if (!mounted) return;
 
@@ -651,6 +652,38 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                const Text(
+                  'طريقة ترقيم فقرات الاختيار من متعدد:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('متابعة الترقيم بعد الصح والخطأ'),
+                      selected: mcqContinuesNumbering,
+                      selectedColor: const Color(0xFF1B5E20),
+                      labelStyle: TextStyle(
+                        color: mcqContinuesNumbering ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (value) => setDlgState(() => mcqContinuesNumbering = true),
+                    ),
+                    ChoiceChip(
+                      label: const Text('البدء من الرقم 1'),
+                      selected: !mcqContinuesNumbering,
+                      selectedColor: const Color(0xFF1B5E20),
+                      labelStyle: TextStyle(
+                        color: !mcqContinuesNumbering ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (value) => setDlgState(() => mcqContinuesNumbering = false),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -664,11 +697,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 backgroundColor: const Color(0xFF1B5E20),
               ),
               onPressed: () {
-                final tf =
-                    int.tryParse(tfCountCtrl.text.trim()) ?? 10;
+                final tf = int.tryParse(tfCountCtrl.text.trim());
+                final mcq = int.tryParse(mcqCountCtrl.text.trim());
 
-                final mcq =
-                    int.tryParse(mcqCountCtrl.text.trim()) ?? 10;
+                if (tf == null || mcq == null ||
+                    tf < 0 || tf > 40 || mcq < 0 || mcq > 40 ||
+                    (tf == 0 && mcq == 0)) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    const SnackBar(
+                      content: Text('اختر عددًا من 0 إلى 40 لكل نوع، ولا يمكن أن يكون النوعان صفرًا معًا.'),
+                    ),
+                  );
+                  return;
+                }
 
                 Navigator.pop(ctx);
 
@@ -676,6 +717,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   tfCount: tf,
                   mcqCount: mcq,
                   symbolType: symbolType,
+                  mcqContinuesNumbering: mcqContinuesNumbering,
                 );
               },
               child: const Text(
@@ -696,8 +738,11 @@ class _HomeScreenState extends State<HomeScreen> {
     required int tfCount,
     required int mcqCount,
     required ChoiceSymbolType symbolType,
+    required bool mcqContinuesNumbering,
   }) {
     final List<QuestionModel> generatedQuestions = [];
+    final int mcqStartNumber =
+        mcqCount <= 0 ? 0 : (mcqContinuesNumbering ? tfCount + 1 : 1);
 
     if (tfCount > 0) {
       final buffer = StringBuffer();
@@ -746,9 +791,10 @@ class _HomeScreenState extends State<HomeScreen> {
         'ظلل الدائرة التي تمثل الإجابة الصحيحة لكل فقرة من الفقرات الآتية:',
       );
 
-      for (int i = 1; i <= mcqCount; i++) {
+      for (int i = 0; i < mcqCount; i++) {
+        final questionNumber = mcqStartNumber + i;
         buffer.writeln(
-          '$i - ........................................ $choicesStr',
+          '$questionNumber - ........................................ $choicesStr',
         );
       }
 
@@ -781,6 +827,7 @@ class _HomeScreenState extends State<HomeScreen> {
         trueFalseCount: tfCount,
         mcqCount: mcqCount,
         choiceSymbolType: symbolType,
+        mcqContinuesNumbering: mcqContinuesNumbering,
       ),
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
