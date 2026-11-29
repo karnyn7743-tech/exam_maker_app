@@ -37,12 +37,13 @@ class OmrTemplateGeometry {
           : i;
       final isSecondColumn = tfCount > 10 && i >= (tfCount / 2).ceil();
       final columnOffset = tfCount > 10 ? tfSectionWidth / 4 : 0.0;
+      final firstSide = exam.isArabic ? 1.0 : -1.0;
       final centerX = tfSectionCenterX +
           (tfCount > 10
               ? (isSecondColumn ? -firstSide : firstSide) * columnOffset
               : 0.0);
       final centerY = _firstBubbleCenterY + localRow * _rowPitch;
-      const offsets = [-3.25, -20.75];
+      final offsets = exam.isArabic ? const [-3.25, -20.75] : const [3.25, 20.75];
       groups.add(List.generate(2, (optionIndex) => OmrBubbleSpec(
         option: answerKey.trueFalseItems[i].options[optionIndex],
         x: (centerX + offsets[optionIndex]) / _pageWidth,
