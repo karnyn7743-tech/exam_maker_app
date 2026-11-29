@@ -726,10 +726,10 @@ class StudentExcelService {
       if (cellPattern.hasMatch(rowBody)) {
         rowBody = rowBody.replaceFirstMapped(cellPattern, (cellMatch) {
           var cellXml = cellMatch.group(0)!;
-          if (RegExp(r'<f(?:\\s|>)').hasMatch(cellXml)) {
+          if (RegExp(r'<f(?:\s|>)').hasMatch(cellXml)) {
             throw Exception('عمود الدرجة المحدد يحتوي على معادلة؛ أوقف الحفظ لحماية معادلات ملف Excel.');
           }
-          final valuePattern = RegExp(r'<v(?:\\s[^>]*)?>.*?</v>', dotAll: true);
+          final valuePattern = RegExp(r'<v(?:\s[^>]*)?>.*?</v>', dotAll: true);
           final valueXml = '<v>' + mark.toString() + '</v>';
           if (valuePattern.hasMatch(cellXml)) {
             return cellXml.replaceFirst(valuePattern, valueXml);
@@ -742,7 +742,7 @@ class StudentExcelService {
       } else {
         final newCell = '<c r="' + cellRef + '"><v>' + mark.toString() + '</v></c>';
         final cells = RegExp(
-          r'<c\\b[^>]*\\br="([A-Z]+)\\d+"[^>]*(?:/>|>.*?</c>)',
+          r'<c\b[^>]*\br="([A-Z]+)\d+"[^>]*(?:/>|>.*?</c>)',
           dotAll: true,
         ).allMatches(rowBody).toList();
         var inserted = false;
