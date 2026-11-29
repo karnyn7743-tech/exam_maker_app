@@ -119,11 +119,11 @@ class MainActivity : FlutterActivity() {
                                 val descriptor = contentResolver.openFileDescriptor(uri, "rwt")
                                     ?: throw IllegalStateException("تعذر فتح الملف للكتابة الآمنة.")
                                 descriptor.use { parcel ->
-                                    FileOutputStream(parcel.fileDescriptor).use { stream ->
-                                        stream.write(bytes)
-                                        stream.flush()
-                                        stream.fd.sync()
-                                    }
+                                    val stream = FileOutputStream(parcel.fileDescriptor)
+                                    stream.write(bytes)
+                                    stream.flush()
+                                    stream.fd.sync()
+                                    // يُغلق ParcelFileDescriptor واصف الملف بعد اكتمال المزامنة.
                                 }
                             } catch (descriptorError: Exception) {
                                 // Fallback لبعض مزودي المستندات الذين لا يدعمون openFileDescriptor.
