@@ -847,8 +847,8 @@ class StudentExcelService {
         throw Exception('لم تتطابق الدرجة بعد إعادة قراءة الملف؛ تمت محاولة استعادة النسخة السابقة.');
       }
       return 'saved';
-    } catch (_) {
-      return 'error';
+    } catch (e) {
+      return 'error: $e';
     }
   }
 
