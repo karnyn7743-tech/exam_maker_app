@@ -564,6 +564,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 TextField(
                   controller: tfCountCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setDlgState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'عدد فقرات الصح والخطأ (ص / خ)',
                     prefixIcon: Icon(
@@ -577,6 +579,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 TextField(
                   controller: mcqCountCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setDlgState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'عدد فقرات الاختيار من متعدد',
                     prefixIcon: Icon(
@@ -683,6 +687,25 @@ class _HomeScreenState extends State<HomeScreen> {
                       onSelected: (value) => setDlgState(() => mcqContinuesNumbering = false),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Builder(
+                  builder: (_) {
+                    final previewTf = int.tryParse(tfCountCtrl.text.trim()) ?? 0;
+                    final previewMcq = int.tryParse(mcqCountCtrl.text.trim()) ?? 0;
+                    final firstNumber = mcqContinuesNumbering ? previewTf + 1 : 1;
+                    return Text(
+                      previewMcq == 0
+                          ? 'لا توجد فقرات اختيار من متعدد.'
+                          : 'سيبدأ ترقيم الاختيار من متعدد من الرقم $firstNumber.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFF1B5E20),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
