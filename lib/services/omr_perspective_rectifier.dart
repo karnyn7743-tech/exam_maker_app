@@ -3,14 +3,17 @@ import 'omr_registration_detector.dart';
 
 /// تصحيح المنظور إلى مقاس A4 اعتماداً على مراكز علامات التسجيل المطبوعة.
 class OmrPerspectiveRectifier {
-  static const double pageWidthPt = 595.276;
-  static const double pageHeightPt = 841.89;
+  static const double a4PageWidthPt = 595.276;
+  static const double a4PageHeightPt = 841.89;
+  static const double a5PageWidthPt = 419.528;
+  static const double a5PageHeightPt = 595.276;
 
   static img.Image rectify(
     img.Image source,
     OmrRegistrationResult registration, {
     int outputWidth = 1190,
     int outputHeight = 1684,
+    bool a5 = false,
   }) {
     if (!registration.success) {
       throw ArgumentError('لا يمكن تصحيح المنظور دون علامات تسجيل مكتملة.');
@@ -22,10 +25,12 @@ class OmrPerspectiveRectifier {
     ].map((p) => <double>[p.x * (source.width - 1), p.y * (source.height - 1)]).toList();
 
     // مراكز مربعات التسجيل في ملف PDF: هامش 12mm + نصف مربع 8pt.
-    const left = (12 * 2.83465 + 4) / pageWidthPt;
-    const right = 1 - left;
-    const top = (3 * 2.83465 + 4) / pageHeightPt;
-    const bottom = 1 - (4 * 2.83465 + 4) / pageHeightPt;
+    final pageWidthPt = a5 ? a5PageWidthPt : a4PageWidthPt;
+    final pageHeightPt = a5 ? a5PageHeightPt : a4PageHeightPt;
+    final left = (12 * 2.83465 + 4) / pageWidthPt;
+    final right = 1 - left;
+    final top = (3 * 2.83465 + 4) / pageHeightPt;
+    final bottom = 1 - (4 * 2.83465 + 4) / pageHeightPt;
     final destinationPoints = [
       [left * (outputWidth - 1), top * (outputHeight - 1)],
       [right * (outputWidth - 1), top * (outputHeight - 1)],
