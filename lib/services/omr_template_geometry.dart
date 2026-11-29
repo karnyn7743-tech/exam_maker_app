@@ -40,7 +40,7 @@ class OmrTemplateGeometry {
     for (var i = 0; i < tfCount; i++) {
       final groupIndex = i ~/ 20;
       final localIndex = i % 20;
-      final groupSize = (tfCount - groupIndex * 20).clamp(0, 20);
+      final groupSize = (tfCount - groupIndex * 20).clamp(0, 20).toInt();
       final x = _questionCenterX(localIndex, groupSize, exam.isArabic);
       final firstOptionY = _questionAreaTop +
           groupIndex * (_numberRowHeight + 2 * _optionRowHeight) +
@@ -60,7 +60,7 @@ class OmrTemplateGeometry {
     for (var i = 0; i < mcqCount; i++) {
       final groupIndex = i ~/ 20;
       final localIndex = i % 20;
-      final groupSize = (mcqCount - groupIndex * 20).clamp(0, 20);
+      final groupSize = (mcqCount - groupIndex * 20).clamp(0, 20).toInt();
       final x = _questionCenterX(localIndex, groupSize, exam.isArabic);
       final firstOptionY = mcqSectionTop +
           _sectionTitleHeight +
