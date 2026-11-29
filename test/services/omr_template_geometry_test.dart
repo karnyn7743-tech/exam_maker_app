@@ -22,7 +22,8 @@ ExamModel buildExam({required int tf, required int mcq, bool arabic = true}) {
     examType: ExamType.automated,
     createdAt: DateTime(2026),
     updatedAt: DateTime(2026),
-    header: HeaderModel(language: arabic ? 'ar' : 'en'),
+    header: HeaderModel(),
+    isArabic: arabic,
     automatedConfig: AutomatedExamConfig(
       trueFalseCount: tf,
       mcqCount: mcq,
@@ -50,7 +51,7 @@ void main() {
     );
     expect(groups, hasLength(21));
     expect(groups[0][0].y, isNot(groups[20][0].y));
-    expect(groups[0][0].x, closeTo(groups[20][0].x, 0.000001));
+    expect(groups[20][0].x, closeTo(0.5, 0.000001));
   });
 
   test('places MCQ options in four rows and starts second group after 20', () {
@@ -61,7 +62,7 @@ void main() {
     expect(groups.first, hasLength(4));
     expect(groups.first.map((b) => b.option).toList(), ['١', '٢', '٣', '٤']);
     expect(groups[0][0].y, isNot(groups[0][1].y));
-    expect(groups[0][0].x, closeTo(groups[20][0].x, 0.000001));
+    expect(groups[20][0].x, closeTo(0.5, 0.000001));
     expect(groups[0][0].y, isNot(groups[20][0].y));
   });
 
