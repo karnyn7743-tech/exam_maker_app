@@ -733,7 +733,7 @@ class StudentExcelService {
             throw Exception('خلية الدرجة تحتوي على نص منسق؛ أوقف الحفظ لحماية تنسيق المصنف.');
           }
           // الدرجة رقمية؛ لا نُبقي نوع shared-string/text من القيمة السابقة.
-          cellXml = cellXml.replaceAll(RegExp(r'\\s*\\bt="[^"]*"'), '');
+          cellXml = cellXml.replaceAll(RegExp(r'\s*\bt="[^"]*"'), '');
           final valuePattern = RegExp(r'<v(?:\s[^>]*)?>.*?</v>', dotAll: true);
           final valueXml = '<v>' + mark.toString() + '</v>';
           if (valuePattern.hasMatch(cellXml)) {
