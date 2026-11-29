@@ -204,20 +204,27 @@ class MainActivity : FlutterActivity() {
         }
 
         val uri = data.data!!
-        if ((data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == 0) {
+        val readFlag = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val writeFlag = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val persistableFlag = Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        if ((data.flags and readFlag) == 0 || (data.flags and writeFlag) == 0 ||
+            (data.flags and persistableFlag) == 0) {
             callback.error(
-                "EXCEL_READ_ONLY",
-                "الملف المحدد لا يمنح التطبيق صلاحية الكتابة إلى الملف الأصلي. اختر ملفًا يسمح بالتعديل.",
+                "EXCEL_PERMISSION_NOT_PERSISTABLE",
+                "مصدر الملف لم يمنح صلاحية قراءة وكتابة دائمة. اختر ملف Excel من مدير ملفات يدعم صلاحية التعديل الدائمة.",
                 null
             )
             return
         }
         try {
-            val grantedFlags = data.flags and
-                (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            contentResolver.takePersistableUriPermission(uri, grantedFlags)
-        } catch (_: Exception) {
-            // Some document providers only grant access for the current session.
+            contentResolver.takePersistableUriPermission(uri, readFlag or writeFlag)
+        } catch (e: Exception) {
+            callback.error(
+                "EXCEL_PERMISSION_FAILED",
+                "تعذر تثبيت صلاحية الوصول إلى ملف Excel: ${e.message}",
+                null
+            )
+            return
         }
 
         var displayName = "workbook.xlsx"
