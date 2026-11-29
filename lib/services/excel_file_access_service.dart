@@ -84,7 +84,7 @@ class ExcelFileAccessService {
     }
     final archive = ZipDecoder().decodeBytes(bytes);
     final files = archive.files.where((file) => file.isFile).toList();
-    final names = files.map((file) => file.name.replaceAll('\\\\', '/')).toSet();
+    final names = files.map((file) => file.name.replaceAll('\\', '/')).toSet();
 
     for (final required in [
       '[Content_Types].xml',
