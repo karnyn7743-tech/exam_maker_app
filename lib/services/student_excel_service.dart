@@ -836,7 +836,12 @@ class StudentExcelService {
           rowIndex: matchingRows.single,
         ),
       );
-      final savedValue = double.tryParse(_extractCleanText(savedCell).replaceAll(',', '.'));
+      final rawSavedValue = savedCell.value;
+      final double? savedValue = rawSavedValue is DoubleCellValue
+          ? rawSavedValue.value
+          : rawSavedValue is IntCellValue
+              ? rawSavedValue.value.toDouble()
+              : double.tryParse(_extractCleanText(savedCell).replaceAll(',', '.'));
       if (savedValue == null || (savedValue - mark).abs() > 0.0001) {
         await ExcelFileAccessService.writeBytes(filePath, bytes);
         throw Exception('لم تتطابق الدرجة بعد إعادة قراءة الملف؛ تمت محاولة استعادة النسخة السابقة.');
