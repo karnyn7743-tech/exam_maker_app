@@ -217,7 +217,8 @@ class OmrSheetService {
         children: [
           pw.Expanded(
             child: pw.Directionality(
-              textDirection: pw.TextDirection.rtl,
+              textDirection:
+                  isAr ? pw.TextDirection.rtl : pw.TextDirection.ltr,
               child: pw.Column(
                 mainAxisAlignment: pw.MainAxisAlignment.center,
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -242,7 +243,9 @@ class OmrSheetService {
                     children: [
                       pw.Expanded(
                         child: pw.Text(
-                          'اسم الطالب: ${student.name}',
+                          isAr
+                              ? 'اسم الطالب: ${student.name}'
+                              : 'Student: ${student.name}',
                           maxLines: 1,
                           style: pw.TextStyle(
                             font: ttf, fontSize: 12,
@@ -252,7 +255,9 @@ class OmrSheetService {
                       ),
                       pw.SizedBox(width: 5),
                       pw.Text(
-                        'رقم الجلوس: [ ${student.seatNo} ]',
+                        isAr
+                            ? 'رقم الجلوس: [ ${student.seatNo} ]'
+                            : 'Seat No.: [ ${student.seatNo} ]',
                         maxLines: 1,
                         style: pw.TextStyle(
                           font: ttf, fontSize: 12,
