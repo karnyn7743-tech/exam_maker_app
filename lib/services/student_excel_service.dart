@@ -678,6 +678,15 @@ class StudentExcelService {
     return result;
   }
 
+  static int _excelColumnIndex(String letters) {
+    var result = 0;
+    for (final code in letters.toUpperCase().codeUnits) {
+      if (code < 65 || code > 90) continue;
+      result = result * 26 + code - 64;
+    }
+    return result - 1;
+  }
+
   static Uint8List _patchExcelMarkBytes({
     required Uint8List originalBytes,
     required String sheetName,
@@ -717,7 +726,10 @@ class StudentExcelService {
       if (cellPattern.hasMatch(rowBody)) {
         rowBody = rowBody.replaceFirstMapped(cellPattern, (cellMatch) {
           var cellXml = cellMatch.group(0)!;
-          final valuePattern = RegExp(r'<v(?:\s[^>]*)?>.*?</v>', dotAll: true);
+          if (RegExp(r'<f(?:\\s|>)').hasMatch(cellXml)) {
+            throw Exception('عمود الدرجة المحدد يحتوي على معادلة؛ أوقف الحفظ لحماية معادلات ملف Excel.');
+          }
+          final valuePattern = RegExp(r'<v(?:\\s[^>]*)?>.*?</v>', dotAll: true);
           final valueXml = '<v>' + mark.toString() + '</v>';
           if (valuePattern.hasMatch(cellXml)) {
             return cellXml.replaceFirst(valuePattern, valueXml);
@@ -725,31 +737,48 @@ class StudentExcelService {
           if (cellXml.endsWith('/>')) {
             return cellXml.replaceFirst(RegExp(r'/>$'), '>' + valueXml + '</c>');
           }
-          if (cellXml.contains('</f>')) {
-            return cellXml.replaceFirst('</f>', '</f>' + valueXml);
-          }
           return cellXml.replaceFirst('</c>', valueXml + '</c>');
         });
       } else {
-        rowBody = rowBody + '<c r="' + cellRef + '"><v>' + mark.toString() + '</v></c>';
+        final newCell = '<c r="' + cellRef + '"><v>' + mark.toString() + '</v></c>';
+        final cells = RegExp(
+          r'<c\\b[^>]*\\br="([A-Z]+)\\d+"[^>]*(?:/>|>.*?</c>)',
+          dotAll: true,
+        ).allMatches(rowBody).toList();
+        var inserted = false;
+        for (final existing in cells) {
+          final letters = existing.group(1);
+          if (letters != null && _excelColumnIndex(letters) > columnIndex) {
+            rowBody = rowBody.replaceRange(existing.start, existing.start, newCell);
+            inserted = true;
+            break;
+          }
+        }
+        if (!inserted) rowBody = rowBody + newCell;
       }
       return rowOpen + rowBody + rowClose;
     });
 
+    XmlDocument.parse(updatedXml);
     final rebuilt = Archive();
     for (final entry in archive.files) {
-      if (!entry.isFile) continue;
-      if (_normalizeZipEntryPath(entry.name) == sheetPath) {
+      if (entry.isFile && _normalizeZipEntryPath(entry.name) == sheetPath) {
         final data = utf8.encode(updatedXml);
         rebuilt.addFile(ArchiveFile(entry.name, data.length, data));
       } else {
-        final data = entry.content as List<int>;
-        rebuilt.addFile(ArchiveFile(entry.name, data.length, data));
+        rebuilt.addFile(entry);
       }
     }
     final encoded = ZipEncoder().encode(rebuilt);
     if (encoded == null) throw Exception('تعذر إعادة تكوين ملف Excel بعد تحديث الدرجة.');
-    return Uint8List.fromList(encoded);
+    final result = Uint8List.fromList(encoded);
+    final verifiedArchive = ZipDecoder().decodeBytes(result);
+    if (verifiedArchive.findFile('xl/workbook.xml') == null ||
+        verifiedArchive.findFile('xl/_rels/workbook.xml.rels') == null ||
+        verifiedArchive.findFile(sheetPath) == null) {
+      throw Exception('فشل التحقق من بنية ملف Excel بعد تحديث الدرجة.');
+    }
+    return result;
   }
 
   /// القيم المعادة: saved, alreadyExists, studentNotFound, duplicateStudent, invalidTarget, error.
@@ -797,6 +826,21 @@ class StudentExcelService {
         mark: mark,
       );
       await ExcelFileAccessService.writeBytes(filePath, updatedBytes);
+      final savedBytes = await ExcelFileAccessService.readBytes(filePath);
+      final savedExcel = Excel.decodeBytes(_fixExcelDimensions(savedBytes));
+      final savedSheet = savedExcel.tables[sheetName];
+      if (savedSheet == null) throw Exception('تعذر إعادة فتح ورقة المادة بعد الحفظ.');
+      final savedCell = savedSheet.cell(
+        CellIndex.indexByColumnRow(
+          columnIndex: targetColumnIndex,
+          rowIndex: matchingRows.single,
+        ),
+      );
+      final savedValue = double.tryParse(_extractCleanText(savedCell).replaceAll(',', '.'));
+      if (savedValue == null || (savedValue - mark).abs() > 0.0001) {
+        await ExcelFileAccessService.writeBytes(filePath, bytes);
+        throw Exception('لم تتطابق الدرجة بعد إعادة قراءة الملف؛ تمت محاولة استعادة النسخة السابقة.');
+      }
       return 'saved';
     } catch (_) {
       return 'error';
