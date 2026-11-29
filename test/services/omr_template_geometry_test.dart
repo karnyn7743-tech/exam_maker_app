@@ -57,6 +57,9 @@ void main() {
   test('places MCQ options in four rows and starts second group after 20', () {
     final exam = buildExam(tf: 0, mcq: 21);
     exam.automatedConfig.choiceSymbolType = ChoiceSymbolType.numbers;
+    for (final question in exam.questions) {
+      question.answerKey = '١';
+    }
     final groups = OmrTemplateGeometry.buildQuestionGroups(exam);
     expect(groups, hasLength(21));
     expect(groups.first, hasLength(4));
