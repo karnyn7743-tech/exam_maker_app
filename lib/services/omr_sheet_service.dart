@@ -8,16 +8,16 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models/exam_models.dart';
 import 'student_excel_service.dart';
 import 'omr_answer_key_service.dart';
+import 'omr_layout_metadata.dart';
 
 class OmrSheetService {
   // ثوابت تحويل الأبعاد إلى نقاط الطباعة (Points)
   static const double cm = 28.3465;
   static const double mm = 2.83465;
 
-  /// توليد ورقة التظليل (OMR Bubble Sheet) كملف PDF وحفظه في مجلد التنزيلات
+  /// توليد ورقة التظليل A5 الرأسية بتخطيط صفوف أفقي ديناميكي.
   static Future<String> generateOmrPdf(ExamModel exam) async {
     final pdf = pw.Document();
-
     ByteData fontData;
     try {
       fontData = await rootBundle.load('assets/fonts/Amiri-Regular.ttf');
@@ -25,21 +25,17 @@ class OmrSheetService {
       fontData = await rootBundle.load('assets/fonts/amiri-regular.ttf');
     }
     final ttf = pw.Font.ttf(fontData);
-
     final bool isAr = exam.isArabic;
     final pw.TextDirection pageDirection =
         isAr ? pw.TextDirection.rtl : pw.TextDirection.ltr;
 
-    // 1. استخراج بيانات الطلاب وتحديد الرقم الذكي المطبوع يمين الـ QR ديناميكياً
     List<StudentData> studentList = [];
     int currentSubjectCode = 1;
-
     final excelPath = exam.header.excelFilePath?.trim();
     if (exam.header.studentDataMode != 'none' &&
         excelPath != null &&
         excelPath.isNotEmpty) {
       try {
-        // readBytes يدعم مراجع Android content://؛ لا نستخدم File.existsSync معها.
         final excelRes = await StudentExcelService.parseExcelFile(
           excelPath,
           expectedSubject: exam.header.subject,
@@ -63,8 +59,22 @@ class OmrSheetService {
     final answerKey = OmrAnswerKeyService.resolve(exam);
     final int tfCount = answerKey.trueFalseCount;
     final int mcqCount = answerKey.mcqCount;
+    if (exam.automatedConfig.trueFalseCount < 0 ||
+        exam.automatedConfig.trueFalseCount > 40 ||
+        exam.automatedConfig.mcqCount < 0 ||
+        exam.automatedConfig.mcqCount > 40) {
+      throw StateError('الحد المسموح هو 40 فقرة لكل نوع.');
+    }
+    if (tfCount != exam.automatedConfig.trueFalseCount ||
+        mcqCount != exam.automatedConfig.mcqCount) {
+      throw StateError(
+        'عدد مفاتيح الإجابة المكتملة لا يطابق العدد المحدد. '
+        'الصح والخطأ: $tfCount من ${exam.automatedConfig.trueFalseCount}، '
+        'والاختيار: $mcqCount من ${exam.automatedConfig.mcqCount}. '
+        'أكمل مفاتيح الإجابة أولاً.',
+      );
+    }
 
-    // تحديد رموز خيارات الاختيار من متعدد بدقة بناءً على اللغة ونمط الرموز
     final List<String> mcqSymbols;
     switch (exam.automatedConfig.choiceSymbolType) {
       case ChoiceSymbolType.numbers:
@@ -77,18 +87,14 @@ class OmrSheetService {
         mcqSymbols = isAr ? ['أ', 'ب', 'جـ', 'د'] : ['A', 'B', 'C', 'D'];
         break;
     }
-
-    // تحديد رموز الصح والخطأ
     final List<String> tfSymbols = isAr ? ['ص', 'خ'] : ['T', 'F'];
 
-    // 2. توليد ورقة تظليل لكل طالب
     for (final student in studentsToIterate) {
       final bool hasStudent = student.seatNo.isNotEmpty;
       final bool showQr = hasStudent && student.secretCode.trim().isNotEmpty;
-
       pdf.addPage(
         pw.Page(
-          pageFormat: PdfPageFormat.a4,
+          pageFormat: PdfPageFormat.a5,
           textDirection: pageDirection,
           margin: const pw.EdgeInsets.only(
             top: 3.0 * mm,
@@ -100,58 +106,25 @@ class OmrSheetService {
             return pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
-                // علامات تسجيل سوداء ثابتة لتحديد حدود منطقة المحتوى وتصحيح ميل الصورة.
                 _buildRegistrationMarks(),
                 pw.SizedBox(height: 2),
-
-                // أ. ترويسة ورقة الإجابة المصغرة (ثابتة الاتجاه RTL دائماً لسلامة اسم ورقم جلوس الطالب)
-                _buildOmrHeader(exam, student, isAr, ttf),
+                _buildOmrHeader(exam, student, isAr, ttf, answerKey),
                 pw.SizedBox(height: 5),
-
-                // ب. منطقة إرشادات التظليل
-                _buildOmrInstructions(isAr, ttf),
-                pw.SizedBox(height: 5),
-
-                // ج. شبكة دوائر التظليل (تتبع اتجاه لغة الاختبار المحددة)
                 pw.Expanded(
-                  child: pw.Row(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      // قسم الصح والخطأ
-                      if (tfCount > 0) ...[
-                        pw.Expanded(
-                          flex: 4,
-                          child: _buildSectionBox(
-                            title: isAr
-                                ? 'أولاً: إجابات الصح والخطأ ($tfCount فقرة)'
-                                : 'Part 1: True / False ($tfCount Items)',
-                            ttf: ttf,
-                            child: _buildTrueFalseGrid(tfCount, tfSymbols, isAr, ttf),
-                          ),
-                        ),
-                        if (mcqCount > 0) pw.SizedBox(width: 10),
-                      ],
-
-                      // قسم الاختيار من متعدد
-                      if (mcqCount > 0)
-                        pw.Expanded(
-                          flex: 6,
-                          child: _buildSectionBox(
-                            title: isAr
-                                ? 'ثانياً: إجابات الاختيار من متعدد ($mcqCount فقرة)'
-                                : 'Part 2: Multiple Choice ($mcqCount Items)',
-                            ttf: ttf,
-                            child: _buildMcqGrid(mcqCount, mcqSymbols, isAr, ttf),
-                          ),
-                        ),
-                    ],
+                  child: _buildOmrQuestionLayout(
+                    tfCount: tfCount,
+                    mcqCount: mcqCount,
+                    tfSymbols: tfSymbols,
+                    mcqSymbols: mcqSymbols,
+                    mcqStartNumber: exam.automatedConfig.mcqStartNumber,
+                    isAr: isAr,
+                    ttf: ttf,
                   ),
                 ),
-
                 pw.SizedBox(height: 4),
-
-                // د. التذييل (ثابت الاتجاه RTL دائماً لضمان بقاء الـ QR والباركود في الإحداثيات الهندسية المعتمدة)
-                _buildOmrFooter(exam, student, showQr, currentSubjectCode, isAr, ttf),
+                _buildOmrFooter(
+                  exam, student, showQr, currentSubjectCode, isAr, ttf,
+                ),
                 pw.SizedBox(height: 2),
                 _buildRegistrationMarks(),
               ],
@@ -161,31 +134,28 @@ class OmrSheetService {
       );
     }
 
-    // ============ صياغة التسمية الجديدة التلقائية لورقة التظليل ============
     final pdfBytes = await pdf.save();
-
-    final gradeName = exam.header.grade.trim().isNotEmpty ? exam.header.grade.trim() : 'عام';
-    final subjectName = exam.header.subject.trim().isNotEmpty ? exam.header.subject.trim() : 'مادة';
-
+    final gradeName = exam.header.grade.trim().isNotEmpty
+        ? exam.header.grade.trim()
+        : 'عام';
+    final subjectName = exam.header.subject.trim().isNotEmpty
+        ? exam.header.subject.trim()
+        : 'مادة';
     final omrBaseName = isAr
-        ? '$gradeName _ $subjectName _ ورقة_تظليل'
-        : '$gradeName _ $subjectName _ OMR_Sheet';
+        ? '$gradeName _ $subjectName _ ورقة_تظليل_A5'
+        : '$gradeName _ $subjectName _ OMR_A5';
     final safeName = omrBaseName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     final fileName = '$safeName.pdf';
 
-    // المحاولة الأولى: الحفظ في مجلد التنزيلات العام (Downloads)
     try {
       final saver = BetterDownloadSaver();
       final String? savedPath = await saver.saveToDownloads(
         fileName: fileName,
         bytes: pdfBytes,
       );
-      if (savedPath != null && savedPath.isNotEmpty) {
-        return savedPath;
-      }
+      if (savedPath != null && savedPath.isNotEmpty) return savedPath;
     } catch (_) {}
 
-    // الخطة البديلة: الحفظ في مجلد التطبيق المخصص
     try {
       Directory fallbackDir;
       if (Platform.isAndroid) {
@@ -219,278 +189,212 @@ class OmrSheetService {
     );
   }
 
-  // ترويسة ورقة التظليل (مغلفة بـ Directionality RTL دائماً لثبات بيانات الطالب)
+  /// ترويسة A5: بيانات المدرسة والمادة والصف، QR التخطيط، ثم بيانات الطالب.
   static pw.Widget _buildOmrHeader(
-      ExamModel exam, StudentData student, bool isAr, pw.Font ttf) {
-    final bool hasStudent = student.name.trim().isNotEmpty;
-
+    ExamModel exam,
+    StudentData student,
+    bool isAr,
+    pw.Font ttf,
+    OmrAnswerKeySet answerKey,
+  ) {
     final schoolLabel = exam.header.school.isNotEmpty
         ? '${exam.header.country} - ${exam.header.school}'
         : exam.header.country;
-
-    final sheetTitle = isAr
-        ? 'ورقة الإجابة والتظليل الآلي (OMR Sheet)'
-        : 'Automated Answer Sheet (OMR Sheet)';
-
     final infoLabel = isAr
         ? 'المادة: ${exam.header.subject} | الصف: ${exam.header.grade}'
         : 'Subject: ${exam.header.subject} | Grade: ${exam.header.grade}';
+    final layoutQr = OmrLayoutMetadata.encode(
+      exam: exam,
+      trueFalseCount: answerKey.trueFalseCount,
+      mcqCount: answerKey.mcqCount,
+    );
 
-    return pw.Directionality(
-      textDirection: pw.TextDirection.rtl,
-      child: pw.Container(
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.black, width: 1.2),
-          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
-        ),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: pw.Column(
-          children: [
-            pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-              children: [
-                pw.Text(
-                  schoolLabel,
-                  style: pw.TextStyle(
-                      font: ttf, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
-                ),
-                pw.Text(
-                  sheetTitle,
-                  style: pw.TextStyle(
-                      font: ttf, fontSize: 11, fontWeight: pw.FontWeight.bold),
-                ),
-                pw.Text(
-                  infoLabel,
-                  style: pw.TextStyle(
-                      font: ttf, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
-                ),
-              ],
-            ),
-            if (hasStudent) ...[
-              pw.Divider(thickness: 0.8, color: PdfColors.black, height: 5),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+    return pw.Container(
+      height: 54,
+      padding: const pw.EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.Expanded(
+            child: pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: pw.Column(
+                mainAxisAlignment: pw.MainAxisAlignment.center,
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
                   pw.Text(
-                    'اسم الطالب: ${student.name}',
+                    schoolLabel,
+                    maxLines: 1,
                     style: pw.TextStyle(
-                        font: ttf, fontSize: 10, fontWeight: pw.FontWeight.bold),
-                  ),
-                  if (student.seatNo.isNotEmpty)
-                    pw.Text(
-                      'رقم الجلوس: [ ${student.seatNo} ]',
-                      style: pw.TextStyle(
-                          font: ttf, fontSize: 10, fontWeight: pw.FontWeight.bold),
+                      font: ttf, fontSize: 12, fontWeight: pw.FontWeight.bold,
                     ),
+                  ),
+                  pw.Text(
+                    infoLabel,
+                    maxLines: 1,
+                    style: pw.TextStyle(
+                      font: ttf, fontSize: 12, fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Divider(height: 4, thickness: 0.7),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Expanded(
+                        child: pw.Text(
+                          'اسم الطالب: ${student.name}',
+                          maxLines: 1,
+                          style: pw.TextStyle(
+                            font: ttf, fontSize: 12,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      pw.SizedBox(width: 5),
+                      pw.Text(
+                        'رقم الجلوس: [ ${student.seatNo} ]',
+                        maxLines: 1,
+                        style: pw.TextStyle(
+                          font: ttf, fontSize: 12,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  // صندوق التعليمات للتظليل الصحيح
-  static pw.Widget _buildOmrInstructions(bool isAr, pw.Font ttf) {
-    final instructText = isAr
-        ? 'تعليمات: ظلل دائرة واحدة فقط بالقلم الأزرق أو الأسود الجاف بشكل كامل.'
-        : 'Instructions: Completely fill only one bubble for each item using a blue or black pen.';
-
-    final correctLabel = isAr ? 'صحيح: ' : 'Correct: ';
-    final wrongLabel = isAr ? 'خطأ: ' : 'Wrong: ';
-
-    return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3.0),
-      decoration: const pw.BoxDecoration(
-        color: PdfColors.grey200,
-        borderRadius: pw.BorderRadius.all(pw.Radius.circular(3)),
-      ),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text(
-            instructText,
-            style: pw.TextStyle(font: ttf, fontSize: 8.5),
+            ),
           ),
-          pw.Row(
-            children: [
-              pw.Text(correctLabel, style: pw.TextStyle(font: ttf, fontSize: 8.5)),
-              _buildCircle(label: '', isFilled: true),
-              pw.SizedBox(width: 8),
-              pw.Text(wrongLabel, style: pw.TextStyle(font: ttf, fontSize: 8.5)),
-              _buildCircle(label: '✔', isSmall: true),
-              pw.SizedBox(width: 4),
-              _buildCircle(label: '✘', isSmall: true),
-            ],
+          pw.SizedBox(width: 7),
+          pw.SizedBox(
+            width: 44,
+            height: 44,
+            child: pw.BarcodeWidget(
+              barcode: Barcode.qrCode(),
+              data: layoutQr,
+              drawText: false,
+            ),
           ),
         ],
       ),
     );
   }
 
-  // إطار عام لأقسام التظليل
-  static pw.Widget _buildSectionBox({
-    required String title,
+  /// بناء صفوف التظليل الأفقية؛ كل مجموعة تضم حتى 20 فقرة.
+  static pw.Widget _buildOmrQuestionLayout({
+    required int tfCount,
+    required int mcqCount,
+    required List<String> tfSymbols,
+    required List<String> mcqSymbols,
+    required int mcqStartNumber,
+    required bool isAr,
     required pw.Font ttf,
-    required pw.Widget child,
   }) {
+    final rows = <pw.Widget>[];
+
+    if (tfCount > 0) {
+      final firstCount = tfCount > 20 ? 20 : tfCount;
+      rows.add(_buildNumberRow(firstCount, 1, isAr, ttf));
+      rows.add(_buildOptionRow(firstCount, tfSymbols[0], ttf));
+      rows.add(_buildOptionRow(firstCount, tfSymbols[1], ttf));
+      if (tfCount > 20) {
+        final secondCount = tfCount - 20;
+        rows.add(_buildNumberRow(secondCount, 21, isAr, ttf));
+        rows.add(_buildOptionRow(secondCount, tfSymbols[0], ttf));
+        rows.add(_buildOptionRow(secondCount, tfSymbols[1], ttf));
+      }
+    }
+
+    if (mcqCount > 0) {
+      if (tfCount > 0) {
+        rows.add(pw.Container(
+          height: 6,
+          alignment: pw.Alignment.center,
+          child: pw.Divider(thickness: 1, color: PdfColors.black),
+        ));
+      }
+      rows.add(pw.Container(
+        height: 18,
+        alignment: pw.Alignment.center,
+        child: pw.Text(
+          isAr ? 'الاختيار من متعدد' : 'MULTIPLE CHOICE',
+          style: pw.TextStyle(
+            font: ttf, fontSize: 10, fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+      ));
+
+      final firstCount = mcqCount > 20 ? 20 : mcqCount;
+      rows.add(_buildNumberRow(firstCount, mcqStartNumber, isAr, ttf));
+      for (final symbol in mcqSymbols) {
+        rows.add(_buildOptionRow(firstCount, symbol, ttf));
+      }
+      if (mcqCount > 20) {
+        final secondCount = mcqCount - 20;
+        rows.add(_buildNumberRow(secondCount, mcqStartNumber + 20, isAr, ttf));
+        for (final symbol in mcqSymbols) {
+          rows.add(_buildOptionRow(secondCount, symbol, ttf));
+        }
+      }
+    }
+
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+
+  static pw.Widget _buildNumberRow(
+    int count,
+    int startNumber,
+    bool isAr,
+    pw.Font ttf,
+  ) {
     return pw.Container(
-      decoration: pw.BoxDecoration(
-        border: pw.Border.all(color: PdfColors.black, width: 1.0),
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
-      ),
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-        children: [
-          pw.Container(
-            color: PdfColors.grey200,
-            padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
-            child: pw.Text(
-              title,
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(
-                  font: ttf, fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+      height: 16,
+      child: pw.Directionality(
+        textDirection: isAr ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+        child: pw.Row(
+          children: List<pw.Widget>.generate(
+            count,
+            (index) => pw.Expanded(
+              child: pw.Center(
+                child: pw.Text(
+                  isAr
+                      ? _toArabicDigits(startNumber + index)
+                      : '${startNumber + index}',
+                  style: pw.TextStyle(
+                    font: ttf, fontSize: 8.5,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+              ),
             ),
           ),
-          pw.Padding(
-            padding: const pw.EdgeInsets.all(4),
-            child: child,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // بناء شبكة الصح والخطأ
-  static pw.Widget _buildTrueFalseGrid(
-      int count, List<String> tfSymbols, bool isAr, pw.Font ttf) {
-    final int half = (count / 2).ceil();
-    final bool useTwoCols = count > 10;
-
-    if (!useTwoCols) {
-      return pw.Column(
-        children: List.generate(count, (i) {
-          final qNum = i + 1;
-          return _buildTfRow(qNum, tfSymbols, isAr, ttf);
-        }),
-      );
-    }
-
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Expanded(
-          child: pw.Column(
-            children: List.generate(half, (i) {
-              final qNum = i + 1;
-              return _buildTfRow(qNum, tfSymbols, isAr, ttf);
-            }),
-          ),
         ),
-        pw.Container(width: 0.8, height: half * 19.0, color: PdfColors.grey400),
-        pw.Expanded(
-          child: pw.Column(
-            children: List.generate(count - half, (i) {
-              final qNum = half + i + 1;
-              return _buildTfRow(qNum, tfSymbols, isAr, ttf);
-            }),
-          ),
-        ),
-      ],
-    );
-  }
-
-  static pw.Widget _buildTfRow(
-      int qNum, List<String> tfSymbols, bool isAr, pw.Font ttf) {
-    final numStr = isAr ? _toArabicDigits(qNum) : '$qNum';
-
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 1.8),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.center,
-        children: [
-          pw.SizedBox(
-            width: 20,
-            child: pw.Text(
-              numStr,
-              style: pw.TextStyle(
-                  font: ttf, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
-              textAlign: pw.TextAlign.center,
-            ),
-          ),
-          pw.SizedBox(width: 4),
-          _buildCircle(label: tfSymbols[0], ttf: ttf),
-          pw.SizedBox(width: 4),
-          _buildCircle(label: tfSymbols[1], ttf: ttf),
-        ],
       ),
     );
   }
 
-  // بناء شبكة الاختيار من متعدد
-  static pw.Widget _buildMcqGrid(
-      int count, List<String> symbols, bool isAr, pw.Font ttf) {
-    final int half = (count / 2).ceil();
-    final bool useTwoCols = count > 10;
-
-    if (!useTwoCols) {
-      return pw.Column(
-        children: List.generate(count, (i) {
-          final qNum = i + 1;
-          return _buildMcqRow(qNum, symbols, isAr, ttf);
-        }),
-      );
-    }
-
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        pw.Expanded(
-          child: pw.Column(
-            children: List.generate(half, (i) {
-              final qNum = i + 1;
-              return _buildMcqRow(qNum, symbols, isAr, ttf);
-            }),
-          ),
-        ),
-        pw.Container(width: 0.8, height: half * 21.0, color: PdfColors.grey400),
-        pw.Expanded(
-          child: pw.Column(
-            children: List.generate(count - half, (i) {
-              final qNum = half + i + 1;
-              return _buildMcqRow(qNum, symbols, isAr, ttf);
-            }),
-          ),
-        ),
-      ],
-    );
-  }
-
-  static pw.Widget _buildMcqRow(
-      int qNum, List<String> symbols, bool isAr, pw.Font ttf) {
-    final numStr = isAr ? _toArabicDigits(qNum) : '$qNum';
-
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 1.8),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.center,
-        children: [
-          pw.SizedBox(
-            width: 20,
-            child: pw.Text(
-              numStr,
-              style: pw.TextStyle(
-                  font: ttf, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
-              textAlign: pw.TextAlign.center,
+  static pw.Widget _buildOptionRow(
+    int count,
+    String symbol,
+    pw.Font ttf,
+  ) {
+    return pw.Container(
+      height: 22,
+      child: pw.Directionality(
+        textDirection: pw.TextDirection.rtl,
+        child: pw.Row(
+          children: List<pw.Widget>.generate(
+            count,
+            (_) => pw.Expanded(
+              child: pw.Center(
+                child: _buildCircle(label: symbol, ttf: ttf),
+              ),
             ),
           ),
-          pw.SizedBox(width: 4),
-          ...symbols.map((sym) => pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 2.2),
-                child: _buildCircle(label: sym, ttf: ttf),
-              )),
-        ],
+        ),
       ),
     );
   }
