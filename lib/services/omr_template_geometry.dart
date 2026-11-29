@@ -39,7 +39,7 @@ class OmrTemplateGeometry {
       final columnOffset = tfCount > 10 ? tfSectionWidth / 4 : 0.0;
       final centerX = tfSectionCenterX +
           (tfCount > 10
-              ? (isSecondColumn ? -1.0 : 1.0) * columnOffset
+              ? (isSecondColumn ? -firstSide : firstSide) * columnOffset
               : 0.0);
       final centerY = _firstBubbleCenterY + localRow * _rowPitch;
       const offsets = [-3.25, -20.75];
@@ -56,12 +56,15 @@ class OmrTemplateGeometry {
       final localRow = mcqCount > 10 ? (i < half ? i : i - half) : i;
       final isSecondColumn = mcqCount > 10 && i >= half;
       final columnOffset = mcqCount > 10 ? mcqSectionWidth / 4 : 0.0;
+      final firstSide = exam.isArabic ? 1.0 : -1.0;
       final centerX = mcqSectionCenterX +
           (mcqCount > 10
-              ? (isSecondColumn ? -1.0 : 1.0) * columnOffset
+              ? (isSecondColumn ? -firstSide : firstSide) * columnOffset
               : 0.0);
       final centerY = _firstBubbleCenterY + localRow * _rowPitch;
-      const offsets = [14.85, -3.05, -20.95, -38.85];
+      final offsets = exam.isArabic
+          ? const [14.85, -3.05, -20.95, -38.85]
+          : const [-14.85, 3.05, 20.95, 38.85];
       groups.add(List.generate(4, (optionIndex) => OmrBubbleSpec(
         option: answerKey.mcqItems[i].options[optionIndex],
         x: (centerX + offsets[optionIndex]) / _pageWidth,
