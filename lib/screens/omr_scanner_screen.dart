@@ -307,7 +307,7 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
           : '${_excelColumnName(committed.targetColumn!)}${committed.targetRowNumber}';
       final message = switch (committed.status) {
         OmrCommitStatus.saved =>
-          'تم حفظ الدرجة ${scoring.earnedMark.toStringAsFixed(2)} للطالب ${committed.studentName ?? student.name} (جلوس ${committed.seatNumber ?? student.seatNo}) في الورقة [$_selectedSheetName]، الفترة [$_selectedPeriod]، العمود $targetCell.',
+          'تم حفظ الدرجة ${scoring.earnedMark.toStringAsFixed(2)} للطالب ${committed.studentName ?? student.name} (جلوس ${committed.seatNumber ?? student.seatNo}) في الورقة [$_selectedSheetName]، الفترة [$_selectedPeriod]، الخلية $targetCell.',
         OmrCommitStatus.existingMark => 'توجد درجة سابقة ولم تُستبدل.',
         OmrCommitStatus.reviewRequired => 'تعذر اعتماد النتيجة بسبب حالة غير صالحة في مفتاح الإجابة.',
         OmrCommitStatus.studentNotFound => 'لم يُعثر على الطالب في كشف الإكسيل.',
