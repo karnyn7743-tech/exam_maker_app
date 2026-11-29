@@ -7,6 +7,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../models/exam_models.dart';
 import 'student_excel_service.dart';
+import 'omr_answer_key_service.dart';
 
 class OmrSheetService {
   // ثوابت تحويل الأبعاد إلى نقاط الطباعة (Points)
@@ -33,21 +34,25 @@ class OmrSheetService {
     List<StudentData> studentList = [];
     int currentSubjectCode = 1;
 
-    if (exam.header.topMargin1cm &&
-        exam.header.studentDataMode != 'none' &&
-        exam.header.excelFilePath != null &&
-        File(exam.header.excelFilePath!).existsSync()) {
+    final excelPath = exam.header.excelFilePath?.trim();
+    if (exam.header.studentDataMode != 'none' &&
+        excelPath != null &&
+        excelPath.isNotEmpty) {
       try {
+        // readBytes يدعم مراجع Android content://؛ لا نستخدم File.existsSync معها.
         final excelRes = await StudentExcelService.parseExcelFile(
-          exam.header.excelFilePath!,
+          excelPath,
           expectedSubject: exam.header.subject,
           targetGrade: exam.header.grade,
           examTitle: exam.header.examTitle,
         );
+        if (excelRes.students.isEmpty) {
+          throw Exception('لم يتم العثور على طلاب مطابقين للمادة والصف المحددين.');
+        }
         studentList = excelRes.students;
         currentSubjectCode = excelRes.subjectCode;
-      } catch (_) {
-        studentList = [];
+      } catch (e) {
+        throw Exception('تعذر تحميل بيانات الطلاب إلى ورقة التظليل: $e');
       }
     }
 
@@ -55,8 +60,9 @@ class OmrSheetService {
         ? studentList
         : [StudentData(seatNo: '', name: '', secretCode: '')];
 
-    final int tfCount = exam.automatedConfig.trueFalseCount;
-    final int mcqCount = exam.automatedConfig.mcqCount;
+    final answerKey = OmrAnswerKeyService.resolve(exam);
+    final int tfCount = answerKey.trueFalseCount;
+    final int mcqCount = answerKey.mcqCount;
 
     // تحديد رموز خيارات الاختيار من متعدد بدقة بناءً على اللغة ونمط الرموز
     final List<String> mcqSymbols;
@@ -72,7 +78,7 @@ class OmrSheetService {
     // 2. توليد ورقة تظليل لكل طالب
     for (final student in studentsToIterate) {
       final bool hasStudent = student.seatNo.isNotEmpty;
-      final bool showQr = hasStudent && exam.header.studentDataMode == 'namesAndQr';
+      final bool showQr = hasStudent && student.secretCode.trim().isNotEmpty;
 
       pdf.addPage(
         pw.Page(
