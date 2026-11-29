@@ -260,12 +260,12 @@ String _patchSingleCellInXml(
       : gradeVal.toString();
 
   final cellPattern = RegExp(
-    r'<c\\b([^>]*\\br="' + upperRef + r'"[^>]*)/>|<c\\b([^>]*\\br="' + upperRef + r'"[^>]*)>(.*?)</c>',
+    r'<c\b([^>]*\br="' + upperRef + r'"[^>]*)/>|<c\b([^>]*\br="' + upperRef + r'"[^>]*)>(.*?)</c>',
     dotAll: true,
   );
 
   String buildCellTag(String attrs) {
-    final cleanAttrs = attrs.replaceAll(RegExp(r'\\s*\\bt="[^"]*"'), '');
+    final cleanAttrs = attrs.replaceAll(RegExp(r'\s*\bt="[^"]*"'), '');
     return '<c$cleanAttrs><v>$formatted</v></c>';
   }
 
@@ -278,13 +278,13 @@ String _patchSingleCellInXml(
     return rawSheetXml.replaceRange(existing.start, existing.end, buildCellTag(attrs));
   }
 
-  final rowMatch = RegExp(r'(\\d+)$').firstMatch(upperRef);
+  final rowMatch = RegExp(r'(\d+)$').firstMatch(upperRef);
   if (rowMatch == null) throw Exception('مرجع خلية الدرجة غير صالح: $upperRef');
   final rowNum = rowMatch.group(1)!;
-  final columnLetters = upperRef.replaceFirst(RegExp(r'\\d+$'), '');
+  final columnLetters = upperRef.replaceFirst(RegExp(r'\d+$'), '');
   final targetColumn = _columnIndexFromLetters(columnLetters);
   final rowPattern = RegExp(
-    r'(<row\\b[^>]*\\br="' + rowNum + r'"[^>]*>)(.*?)(</row>)',
+    r'(<row\b[^>]*\br="' + rowNum + r'"[^>]*>)(.*?)(</row>)',
     dotAll: true,
   );
   final row = rowPattern.firstMatch(rawSheetXml);
@@ -293,7 +293,7 @@ String _patchSingleCellInXml(
   var rowBody = row.group(2)!;
   final newCell = '<c r="$upperRef"><v>$formatted</v></c>';
   final cells = RegExp(
-    r'<c\\b[^>]*\\br="([A-Z]+)\\d+"[^>]*(?:/>|>.*?</c>)',
+    r'<c\b[^>]*\br="([A-Z]+)\d+"[^>]*(?:/>|>.*?</c>)',
     dotAll: true,
   ).allMatches(rowBody).toList();
   var inserted = false;
