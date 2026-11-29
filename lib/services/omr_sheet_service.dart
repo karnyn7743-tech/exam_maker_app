@@ -197,9 +197,7 @@ class OmrSheetService {
     pw.Font ttf,
     OmrAnswerKeySet answerKey,
   ) {
-    final schoolLabel = exam.header.school.isNotEmpty
-        ? '${exam.header.country} - ${exam.header.school}'
-        : exam.header.country;
+    final schoolLabel = exam.header.school;
     final infoLabel = isAr
         ? 'المادة: ${exam.header.subject} | الصف: ${exam.header.grade}'
         : 'Subject: ${exam.header.subject} | Grade: ${exam.header.grade}';
