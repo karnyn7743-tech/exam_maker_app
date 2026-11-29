@@ -92,7 +92,7 @@ class OmrScoringService {
       }
 
       items.add(OmrItemResult(
-        questionNumber: i + 1,
+        questionNumber: keyItem.sourceIndex + 1,
         expected: expected,
         selected: selected,
         mark: question.mark,
