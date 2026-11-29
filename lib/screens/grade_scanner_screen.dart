@@ -427,13 +427,35 @@ Uint8List _rebuildCleanXlsxArchive(
   var replacedSheet = false;
 
   for (final file in originalArchive.files) {
-    if (file.isFile && _normalizeZipPath(file.name) == normalizedUpdatedPath) {
+    final entryPath = _normalizeZipPath(file.name);
+    if (file.isFile && entryPath == normalizedUpdatedPath) {
       final bytes = utf8.encode(updatedSheetXmlString);
       cleanArchive.addFile(ArchiveFile(file.name, bytes.length, bytes));
       replacedSheet = true;
+    } else if (file.isFile && entryPath == 'xl/workbook.xml') {
+      var workbookXml = utf8.decode(file.content as List<int>);
+      final calcPrPattern = RegExp(r'<calcPr\\b[^>]*');
+      final calcPr = calcPrPattern.firstMatch(workbookXml);
+      if (calcPr != null) {
+        var openingTag = calcPr.group(0)!;
+        void setAttribute(String name, String value) {
+          final attribute = RegExp('\\\\b' + name + r'="[^"]*"');
+          if (attribute.hasMatch(openingTag)) {
+            openingTag = openingTag.replaceFirst(attribute, '$name="$value"');
+          } else {
+            openingTag += ' $name="$value"';
+          }
+        }
+        setAttribute('calcMode', 'auto');
+        setAttribute('fullCalcOnLoad', '1');
+        setAttribute('forceFullCalc', '1');
+        workbookXml = workbookXml.replaceRange(calcPr.start, calcPr.end, openingTag);
+      }
+      XmlDocument.parse(workbookXml);
+      final bytes = utf8.encode(workbookXml);
+      cleanArchive.addFile(ArchiveFile(file.name, bytes.length, bytes));
     } else {
-      // لا نحذف calcChain ولا نعيد كتابة workbook.xml أو علاقاته؛ نحافظ
-      // على جميع أجزاء XLSX/XLSM كما هي ونستبدل XML ورقة المادة فقط.
+      // نحتفظ بكل مكونات XLSX/XLSM الأخرى، بما فيها calcChain، كما هي.
       cleanArchive.addFile(file);
     }
   }
@@ -657,10 +679,9 @@ Map<String, dynamic> _saveGradeIsolate(Map<String, dynamic> args) {
     final studentName = _getValueAt(rows, 1, targetRow, sharedStrings)?.toString() ?? '';
     final seatNo = _getValueAt(rows, 0, targetRow, sharedStrings)?.toString() ?? '';
     final patchedXml = _patchSingleCellInXml(rawSheetXml, cellRef, gradeVal);
-    final updatedWithFormulasXml =
-        _updateSourceRowCachedFormulas(patchedXml, targetRow, sharedStrings);
-    XmlDocument.parse(updatedWithFormulasXml);
-    final verifyDocument = XmlDocument.parse(updatedWithFormulasXml);
+    // نغير خلية الدرجة فقط؛ لا نعيد كتابة قيم معادلات أخرى بافتراض عدد أشهر ثابت.
+    XmlDocument.parse(patchedXml);
+    final verifyDocument = XmlDocument.parse(patchedXml);
     final verifyRows = _getRows(verifyDocument);
     final writtenValue = _getValueAt(verifyRows, targetCol, targetRow, sharedStrings);
     final writtenNumber = double.tryParse(writtenValue?.toString() ?? '');
@@ -668,7 +689,7 @@ Map<String, dynamic> _saveGradeIsolate(Map<String, dynamic> args) {
       throw Exception('لم تُكتب الدرجة في الخلية المستهدفة داخل نسخة المعالجة.');
     }
     final encodedData =
-        _rebuildCleanXlsxArchive(archive, sheetPath, updatedWithFormulasXml);
+        _rebuildCleanXlsxArchive(archive, sheetPath, patchedXml);
 
     return {
       'success': true,
