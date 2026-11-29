@@ -567,7 +567,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   onChanged: (_) => setDlgState(() {}),
                   decoration: const InputDecoration(
-                    labelText: 'عدد فقرات الصح والخطأ (ص / خ)',
+                    labelText: 'عدد فقرات الصح والخطأ (0–40)',
                     prefixIcon: Icon(
                       Icons.check_circle_outline,
                       color: Color(0xFF1B5E20),
@@ -582,7 +582,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   onChanged: (_) => setDlgState(() {}),
                   decoration: const InputDecoration(
-                    labelText: 'عدد فقرات الاختيار من متعدد',
+                    labelText: 'عدد فقرات الاختيار من متعدد (0–40)',
                     prefixIcon: Icon(
                       Icons.format_list_numbered,
                       color: Color(0xFF1B5E20),
