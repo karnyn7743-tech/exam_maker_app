@@ -115,6 +115,6 @@ class OmrScoringService {
   static String _normalize(String value) => value
       .trim()
       .replaceAll('ـ', '')
-      .replaceAll(RegExp(r'[\\u200B-\\u200F\\uFEFF\\s]'), '')
+      .replaceAll(RegExp(r'[\u200B-\u200F\uFEFF\s]'), '')
       .toUpperCase();
 }
