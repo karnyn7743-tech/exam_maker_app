@@ -417,7 +417,9 @@ class StudentExcelService {
       throw Exception('ورقة المادة المحددة غير صالحة لحساب عمود الرصد.');
     }
 
-    final cleanPeriod = _normalizeArabic(selectedPeriod);
+    final cleanPeriod = _normalizeArabic(selectedPeriod)
+        .replaceAll('١', '1')
+        .replaceAll('٢', '2');
     final bool isFirstFinal =
         cleanPeriod == 'ف1' || cleanPeriod == 'ف١' ||
         cleanPeriod.contains('فصل1') ||
@@ -435,7 +437,7 @@ class StudentExcelService {
       for (int column = 4; column < sheet.maxColumns; column++) {
         final header = _normalizeArabic(_extractCleanText(
           sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 1)),
-        ));
+        )).replaceAll('١', '1').replaceAll('٢', '2');
         if (header == expectedHeader) return column;
       }
       throw Exception('لم يتم العثور على عمود الاختبار النهائي في الصف الثاني من ورقة المادة.');
