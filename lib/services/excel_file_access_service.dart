@@ -156,6 +156,42 @@ class ExcelFileAccessService {
     await file.writeAsBytes(bytes, flush: true);
   }
 
+  static void _validateUnchangedPackageParts(
+    Uint8List originalBytes,
+    Uint8List updatedBytes,
+  ) {
+    final original = ZipDecoder().decodeBytes(originalBytes);
+    final updated = ZipDecoder().decodeBytes(updatedBytes);
+    final updatedFiles = <String, List<int>>{
+      for (final file in updated.files.where((file) => file.isFile))
+        file.name.replaceAll('\\\\', '/'): file.content as List<int>,
+    };
+
+    bool isMutableMetadata(String name) {
+      final normalized = name.replaceAll('\\\\', '/');
+      return normalized.startsWith('xl/worksheets/') ||
+          normalized == 'xl/calcChain.xml' ||
+          normalized == 'xl/workbook.xml' ||
+          normalized == 'xl/_rels/workbook.xml.rels' ||
+          normalized == '[Content_Types].xml';
+    }
+
+    for (final file in original.files.where((file) => file.isFile)) {
+      final name = file.name.replaceAll('\\\\', '/');
+      if (isMutableMetadata(name)) continue;
+      final before = file.content as List<int>;
+      final after = updatedFiles[name];
+      if (after == null || before.length != after.length) {
+        throw Exception('تغير أحد مكونات تنسيق المصنف أو فُقد أثناء التحديث: $name');
+      }
+      for (var i = 0; i < before.length; i++) {
+        if (before[i] != after[i]) {
+          throw Exception('تغير أحد مكونات تنسيق المصنف؛ أُوقف الحفظ لحماية التنسيقات: $name');
+        }
+      }
+    }
+  }
+
   static bool _sameBytes(Uint8List a, Uint8List b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
@@ -177,6 +213,7 @@ class ExcelFileAccessService {
       throw Exception('تغير ملف Excel في تطبيق آخر بعد تحميله. لم تُكتب أي بيانات؛ أعد تحميل الملف ثم حاول مجددًا.');
     }
     final backupEntries = _validateAndListEntries(backup);
+    _validateUnchangedPackageParts(backup, bytes);
     final newEntries = _validateAndListEntries(bytes);
     if (!newEntries.containsAll(backupEntries.where((name) =>
         name != 'xl/calcChain.xml')) ||
