@@ -91,6 +91,35 @@ class MainActivity : FlutterActivity() {
                         }
                         return@setMethodCallHandler
                     }
+                    "getExcelDocumentName" -> {
+                        val uriText = call.argument<String>("uri")
+                        if (uriText.isNullOrBlank()) {
+                            result.error("INVALID_URI", "مرجع ملف Excel غير صالح.", null)
+                            return@setMethodCallHandler
+                        }
+                        var cursor: Cursor? = null
+                        try {
+                            cursor = contentResolver.query(
+                                Uri.parse(uriText),
+                                arrayOf(OpenableColumns.DISPLAY_NAME),
+                                null, null, null
+                            )
+                            val name = if (cursor != null && cursor.moveToFirst()) {
+                                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (index >= 0) cursor.getString(index) else null
+                            } else null
+                            if (name.isNullOrBlank()) {
+                                result.error("EXCEL_NAME_UNAVAILABLE", "تعذر قراءة الاسم الحقيقي للملف.", null)
+                            } else {
+                                result.success(name)
+                            }
+                        } catch (e: Exception) {
+                            result.error("EXCEL_NAME_FAILED", e.message ?: "تعذر قراءة اسم الملف.", null)
+                        } finally {
+                            cursor?.close()
+                        }
+                        return@setMethodCallHandler
+                    }
                     "readExcelDocument" -> {
                         val uriText = call.argument<String>("uri")
                         if (uriText.isNullOrBlank()) {
@@ -206,41 +235,55 @@ class MainActivity : FlutterActivity() {
         val uri = data.data!!
         val readFlag = Intent.FLAG_GRANT_READ_URI_PERMISSION
         val writeFlag = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        val persistableFlag = Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-        if ((data.flags and readFlag) == 0 || (data.flags and writeFlag) == 0 ||
-            (data.flags and persistableFlag) == 0) {
+        val grantedFlags = data.flags and (readFlag or writeFlag)
+        if ((grantedFlags and readFlag) == 0 || (grantedFlags and writeFlag) == 0) {
             callback.error(
-                "EXCEL_PERMISSION_NOT_PERSISTABLE",
-                "مصدر الملف لم يمنح صلاحية قراءة وكتابة دائمة. اختر ملف Excel من مدير ملفات يدعم صلاحية التعديل الدائمة.",
-                null
-            )
-            return
-        }
-        try {
-            contentResolver.takePersistableUriPermission(uri, readFlag or writeFlag)
-        } catch (e: Exception) {
-            callback.error(
-                "EXCEL_PERMISSION_FAILED",
-                "تعذر تثبيت صلاحية الوصول إلى ملف Excel: ${e.message}",
+                "EXCEL_ACCESS_PERMISSION_MISSING",
+                "مدير الملفات لم يمنح صلاحية القراءة والكتابة إلى الملف الأصلي. اختر الملف من تطبيق ملفات يدعم تعديل المستندات.",
                 null
             )
             return
         }
 
-        var displayName = "workbook.xlsx"
+        // Persist permission when the provider supports it; session access remains usable otherwise.
+        if ((data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, grantedFlags)
+            } catch (_: Exception) {
+                // The selected URI remains usable during this app session.
+            }
+        }
+
+        val displayName = queryExcelDisplayName(uri)
+        if (displayName.isNullOrBlank()) {
+            callback.error("EXCEL_NAME_UNAVAILABLE", "تعذر قراءة الاسم الحقيقي لملف Excel.", null)
+            return
+        }
+        val extension = displayName.substringAfterLast('.', "").lowercase()
+        if (extension != "xlsx" && extension != "xlsm") {
+            callback.error("UNSUPPORTED_EXCEL_FORMAT", "الصيغة المدعومة هي XLSX أو XLSM.", null)
+            return
+        }
+        callback.success(mapOf("uri" to uri.toString(), "name" to displayName))
+    }
+
+    private fun queryExcelDisplayName(uri: Uri): String? {
         var cursor: Cursor? = null
-        try {
-            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        return try {
+            cursor = contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null, null, null
+            )
             if (cursor != null && cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) displayName = cursor.getString(index) ?: displayName
-            }
+                if (index >= 0) cursor.getString(index) else null
+            } else null
         } catch (_: Exception) {
+            null
         } finally {
             cursor?.close()
         }
-
-        callback.success(mapOf("uri" to uri.toString(), "name" to displayName))
     }
 
     private fun createStudentPdf(
