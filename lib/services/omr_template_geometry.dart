@@ -12,7 +12,8 @@ class OmrTemplateGeometry {
   static const double _topMargin = 3 * 2.83465;
   static const double _registrationHeight = 8;
   static const double _registrationGap = 2;
-  static const double _headerHeight = 54;
+  // Must match OmrSheetService._buildOmrHeader (70pt).
+  static const double _headerHeight = 70;
   static const double _headerGap = 5;
   static const double _numberRowHeight = 16;
   static const double _optionRowHeight = 22;
