@@ -139,10 +139,26 @@ class ExcelFileAccessService {
     await file.writeAsBytes(bytes, flush: true);
   }
 
-  static Future<void> writeBytes(String reference, Uint8List bytes) async {
+  static bool _sameBytes(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static Future<void> writeBytes(
+    String reference,
+    Uint8List bytes, {
+    Uint8List? expectedOriginalBytes,
+  }) async {
     if (bytes.isEmpty) throw Exception('لا توجد بيانات صالحة لحفظها في Excel.');
 
     final backup = await readBytes(reference);
+    if (expectedOriginalBytes != null &&
+        !_sameBytes(backup, expectedOriginalBytes)) {
+      throw Exception('تغير ملف Excel في تطبيق آخر بعد تحميله. لم تُكتب أي بيانات؛ أعد تحميل الملف ثم حاول مجددًا.');
+    }
     final backupEntries = _validateAndListEntries(backup);
     final newEntries = _validateAndListEntries(bytes);
     if (!newEntries.containsAll(backupEntries.where((name) =>
@@ -157,8 +173,9 @@ class ExcelFileAccessService {
       final readBack = await readBytes(reference);
       final savedEntries = _validateAndListEntries(readBack);
       if (!savedEntries.containsAll(newEntries) ||
-          !newEntries.containsAll(savedEntries)) {
-        throw Exception('لم تتطابق مكونات الملف بعد إعادة قراءته.');
+          !newEntries.containsAll(savedEntries) ||
+          !_sameBytes(readBack, bytes)) {
+        throw Exception('لم تتطابق بيانات الملف بعد إعادة قراءته مع البيانات المطلوب حفظها.');
       }
     } catch (error) {
       try {
@@ -166,8 +183,9 @@ class ExcelFileAccessService {
         final restored = await readBytes(reference);
         final restoredEntries = _validateAndListEntries(restored);
         if (!restoredEntries.containsAll(backupEntries) ||
-            !backupEntries.containsAll(restoredEntries)) {
-          throw Exception('لم تتطابق النسخة المستعادة مع النسخة الأصلية.');
+            !backupEntries.containsAll(restoredEntries) ||
+            !_sameBytes(restored, backup)) {
+          throw Exception('لم تتطابق بيانات الملف المستعادة مع النسخة الأصلية.');
         }
       } catch (restoreError) {
         throw Exception(
