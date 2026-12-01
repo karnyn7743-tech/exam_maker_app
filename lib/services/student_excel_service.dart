@@ -418,27 +418,45 @@ class StudentExcelService {
     }
 
     final cleanPeriod = _normalizeArabic(selectedPeriod);
-    if (cleanPeriod == 'ف1' || cleanPeriod == 'ف١' ||
-        cleanPeriod.contains('فصل1') || cleanPeriod.contains('فصل اول') ||
-        cleanPeriod.contains('الفصلالاول')) {
-      return resolveTargetExamColumnIndex(selectedPeriod: 'ف١', totalMonths: detectTotalMonths(sheet));
-    }
-    if (cleanPeriod == 'ف2' || cleanPeriod == 'ف٢' ||
-        cleanPeriod.contains('فصل2') || cleanPeriod.contains('فصل ثاني') ||
-        cleanPeriod.contains('الفصلالثاني')) {
-      return resolveTargetExamColumnIndex(selectedPeriod: 'ف٢', totalMonths: detectTotalMonths(sheet));
+    final bool isFirstFinal =
+        cleanPeriod == 'ف1' || cleanPeriod == 'ف١' ||
+        cleanPeriod.contains('فصل1') ||
+        cleanPeriod.contains('فصلاول') ||
+        cleanPeriod.contains('الفصلالاول');
+    final bool isSecondFinal =
+        cleanPeriod == 'ف2' || cleanPeriod == 'ف٢' ||
+        cleanPeriod.contains('فصل2') ||
+        cleanPeriod.contains('فصلثاني') ||
+        cleanPeriod.contains('الفصلالثاني');
+
+    // اقرأ موضع عنوان الاختبار النهائي نفسه من الصف الثاني.
+    if (isFirstFinal || isSecondFinal) {
+      final expectedHeader = isFirstFinal ? 'ف1' : 'ف2';
+      for (int column = 4; column < sheet.maxColumns; column++) {
+        final header = _normalizeArabic(_extractCleanText(
+          sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 1)),
+        ));
+        if (header == expectedHeader) return column;
+      }
+      throw Exception('لم يتم العثور على عمود الاختبار النهائي في الصف الثاني من ورقة المادة.');
     }
 
-    final months = extractMonthsFromSheet(sheet);
-    for (int i = 0; i < months.length; i++) {
-      if (_normalizeArabic(months[i]) == cleanPeriod) {
-        return calculateWrittenExamColumn(
-          monthNumber: i + 1,
-          totalMonths: detectTotalMonths(sheet),
-        );
+    // الشهري: العمود الرابع من مجموعة الشهر، ويجب أن يحمل عنوان «تحريري».
+    for (int monthColumn = 4; monthColumn < sheet.maxColumns; monthColumn++) {
+      final monthHeader = _normalizeArabic(_extractCleanText(
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: monthColumn, rowIndex: 1)),
+      ));
+      if (monthHeader != cleanPeriod) continue;
+      final writtenColumn = monthColumn + 3;
+      final writtenHeader = _normalizeArabic(_extractCleanText(
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: writtenColumn, rowIndex: 2)),
+      ));
+      if (writtenHeader != 'تحريري') {
+        throw Exception('العمود الرابع تحت الشهر المحدد ليس معنونا «تحريري»؛ أُوقف الحفظ لحماية بيانات الملف.');
       }
+      return writtenColumn;
     }
-    throw Exception('اسم فترة الرصد غير موجود ضمن عناوين الأشهر في ورقة المادة.');
+    throw Exception('اسم فترة الرصد غير موجود ضمن عناوين الصف الثاني من ورقة المادة.');
   }
 
   static int resolveTargetExamColumnIndex({
