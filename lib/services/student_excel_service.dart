@@ -881,7 +881,11 @@ class StudentExcelService {
         columnIndex: targetColumnIndex,
         mark: mark,
       );
-      await ExcelFileAccessService.writeBytes(filePath, updatedBytes);
+      await ExcelFileAccessService.writeBytes(
+        filePath,
+        updatedBytes,
+        expectedOriginalBytes: bytes,
+      );
       final savedBytes = await ExcelFileAccessService.readBytes(filePath);
       final savedExcel = Excel.decodeBytes(_fixExcelDimensions(savedBytes));
       final savedSheet = savedExcel.tables[sheetName];
@@ -899,7 +903,11 @@ class StudentExcelService {
               ? rawSavedValue.value.toDouble()
               : double.tryParse(_extractCleanText(savedCell).replaceAll(',', '.'));
       if (savedValue == null || (savedValue - mark).abs() > 0.0001) {
-        await ExcelFileAccessService.writeBytes(filePath, bytes);
+        await ExcelFileAccessService.writeBytes(
+          filePath,
+          bytes,
+          expectedOriginalBytes: savedBytes,
+        );
         throw Exception('لم تتطابق الدرجة بعد إعادة قراءة الملف؛ تمت محاولة استعادة النسخة السابقة.');
       }
       return 'saved';
