@@ -601,7 +601,7 @@ class _ManualGradeEntryScreenState extends State<ManualGradeEntryScreen> {
         await ExcelFileAccessService.writeBytes(
           _excelFilePath!,
           updatedBytes,
-          expectedOriginalBytes: sourceBytes,
+          expectedOriginalBytes: originalBytes,
         );
         if (_selectedGrade != null) {
           final classStudents = _allStudents
