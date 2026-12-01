@@ -190,6 +190,42 @@ class ExcelFileAccessService {
         }
       }
     }
+
+    Map<String, String> formulaSignatures(Archive archive) {
+      final signatures = <String, String>{};
+      for (final file in archive.files.where((file) =>
+          file.isFile &&
+          file.name.replaceAll('\\\\', '/').startsWith('xl/worksheets/') &&
+          file.name.toLowerCase().endsWith('.xml'))) {
+        final document = XmlDocument.parse(
+          utf8.decode(file.content as List<int>),
+        );
+        for (final cell in document.descendants.whereType<XmlElement>().where(
+              (element) => element.name.local == 'c',
+            )) {
+          final reference = cell.getAttribute('r');
+          if (reference == null) continue;
+          for (final formula in cell.children.whereType<XmlElement>().where(
+                (element) => element.name.local == 'f',
+              )) {
+            signatures['${file.name}!$reference'] =
+                formula.toXmlString(pretty: false);
+          }
+        }
+      }
+      return signatures;
+    }
+
+    final originalFormulas = formulaSignatures(original);
+    final updatedFormulas = formulaSignatures(updated);
+    if (originalFormulas.length != updatedFormulas.length) {
+      throw Exception('تغير عدد معادلات المصنف؛ أُوقف الحفظ لحماية الدوال.');
+    }
+    for (final entry in originalFormulas.entries) {
+      if (updatedFormulas[entry.key] != entry.value) {
+        throw Exception('تغيرت معادلة في المصنف (${entry.key})؛ أُوقف الحفظ لحماية الدوال.');
+      }
+    }
   }
 
   static bool _sameBytes(Uint8List a, Uint8List b) {
