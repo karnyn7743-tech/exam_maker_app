@@ -371,7 +371,12 @@ class _ManualGradeEntryScreenState extends State<ManualGradeEntryScreen> {
 
         final bytes = await ExcelFileAccessService.readBytes(lastFile);
         final sheets = await compute(_extractSheetNamesIsolate, bytes);
-        final fileName = prefs.getString('last_excel_file_name') ?? lastFile.split('/').last;
+        final savedName = prefs.getString('last_excel_file_name');
+        final fileName = (savedName != null &&
+                ExcelFileAccessService.isSupportedExcelName(savedName))
+            ? savedName
+            : await ExcelFileAccessService.getDisplayName(lastFile);
+        await prefs.setString('last_excel_file_name', fileName);
 
         final savedSheet = prefs.getString('last_sheet_$fileName');
         final validSheet = (savedSheet != null && sheets.contains(savedSheet))
@@ -593,7 +598,11 @@ class _ManualGradeEntryScreenState extends State<ManualGradeEntryScreen> {
 
       if (result['success'] == true) {
         final updatedBytes = result['updatedBytes'] as Uint8List;
-        await ExcelFileAccessService.writeBytes(_excelFilePath!, updatedBytes);
+        await ExcelFileAccessService.writeBytes(
+          _excelFilePath!,
+          updatedBytes,
+          expectedOriginalBytes: sourceBytes,
+        );
         if (_selectedGrade != null) {
           final classStudents = _allStudents
               .where((student) => student['grade'] == _selectedGrade)
