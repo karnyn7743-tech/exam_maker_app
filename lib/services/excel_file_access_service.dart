@@ -216,6 +216,35 @@ class ExcelFileAccessService {
       return signatures;
     }
 
+    Map<String, String> cellStyleSignatures(Archive archive) {
+      final signatures = <String, String>{};
+      for (final file in archive.files.where((file) =>
+          file.isFile &&
+          file.name.replaceAll('\\\\', '/').startsWith('xl/worksheets/') &&
+          file.name.toLowerCase().endsWith('.xml'))) {
+        final document = XmlDocument.parse(
+          utf8.decode(file.content as List<int>),
+        );
+        for (final cell in document.descendants.whereType<XmlElement>().where(
+              (element) => element.name.local == 'c',
+            )) {
+          final reference = cell.getAttribute('r');
+          if (reference != null) {
+            signatures['${file.name}!$reference'] = cell.getAttribute('s') ?? '';
+          }
+        }
+      }
+      return signatures;
+    }
+
+    final originalStyles = cellStyleSignatures(original);
+    final updatedStyles = cellStyleSignatures(updated);
+    for (final entry in originalStyles.entries) {
+      if (updatedStyles[entry.key] != entry.value) {
+        throw Exception('تغير تنسيق خلية موجودة في المصنف (${entry.key})؛ أُوقف الحفظ لحماية التنسيقات.');
+      }
+    }
+
     final originalFormulas = formulaSignatures(original);
     final updatedFormulas = formulaSignatures(updated);
     if (originalFormulas.length != updatedFormulas.length) {
