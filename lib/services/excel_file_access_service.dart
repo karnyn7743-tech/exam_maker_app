@@ -38,6 +38,23 @@ class ExcelFileAccessService {
     return ExcelFileSelection(reference: uri, name: name);
   }
 
+  static bool isSupportedExcelName(String name) {
+    final lower = name.toLowerCase();
+    return lower.endsWith('.xlsx') || lower.endsWith('.xlsm');
+  }
+
+  static Future<String> getDisplayName(String reference) async {
+    if (isDocumentUri(reference)) {
+      final name = await _channel.invokeMethod<String>(
+        'getExcelDocumentName',
+        <String, dynamic>{'uri': reference},
+      );
+      if (name != null && name.trim().isNotEmpty) return name;
+      throw Exception('تعذر استعادة الاسم الحقيقي لملف Excel من مزود الملفات. أعد اختيار الملف.');
+    }
+    return reference.split(RegExp(r'[/\\\\]')).last;
+  }
+
   static bool isDocumentUri(String reference) =>
       reference.startsWith('content://');
 
