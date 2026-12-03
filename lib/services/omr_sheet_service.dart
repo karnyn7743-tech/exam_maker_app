@@ -304,9 +304,9 @@ class OmrSheetService {
       rows.add(_buildOptionRow(firstCount, tfSymbols[1], isAr, ttf));
       if (tfCount > 20) {
         final secondCount = tfCount - 20;
-        rows.add(_buildNumberRow(secondCount, 21, isAr, ttf));
-        rows.add(_buildOptionRow(secondCount, tfSymbols[0], isAr, ttf));
-        rows.add(_buildOptionRow(secondCount, tfSymbols[1], isAr, ttf));
+        rows.add(_buildNumberRow(secondCount, 21, isAr, ttf, slotCount: 20));
+        rows.add(_buildOptionRow(secondCount, tfSymbols[0], isAr, ttf, slotCount: 20));
+        rows.add(_buildOptionRow(secondCount, tfSymbols[1], isAr, ttf, slotCount: 20));
       }
     }
 
@@ -336,9 +336,9 @@ class OmrSheetService {
       }
       if (mcqCount > 20) {
         final secondCount = mcqCount - 20;
-        rows.add(_buildNumberRow(secondCount, mcqStartNumber + 20, isAr, ttf));
+        rows.add(_buildNumberRow(secondCount, mcqStartNumber + 20, isAr, ttf, slotCount: 20));
         for (final symbol in mcqSymbols) {
-          rows.add(_buildOptionRow(secondCount, symbol, isAr, ttf));
+          rows.add(_buildOptionRow(secondCount, symbol, isAr, ttf, slotCount: 20));
         }
       }
     }
@@ -354,17 +354,19 @@ class OmrSheetService {
     int startNumber,
     bool isAr,
     pw.Font ttf,
+    {int? slotCount},
   ) {
+    final slots = slotCount ?? count;
     return pw.Container(
       height: 16,
       child: pw.Directionality(
         textDirection: isAr ? pw.TextDirection.rtl : pw.TextDirection.ltr,
         child: pw.Row(
           children: List<pw.Widget>.generate(
-            count,
+            slots,
             (index) => pw.Expanded(
               child: pw.Center(
-                child: pw.Text(
+                child: index < count ? pw.Text(
                   isAr
                       ? _toArabicDigits(startNumber + index)
                       : '${startNumber + index}',
@@ -372,7 +374,7 @@ class OmrSheetService {
                     font: ttf, fontSize: 8.5,
                     fontWeight: pw.FontWeight.bold,
                   ),
-                ),
+                ) : pw.SizedBox(),
               ),
             ),
           ),
@@ -386,17 +388,21 @@ class OmrSheetService {
     String symbol,
     bool isAr,
     pw.Font ttf,
+    {int? slotCount},
   ) {
+    final slots = slotCount ?? count;
     return pw.Container(
       height: 22,
       child: pw.Directionality(
         textDirection: isAr ? pw.TextDirection.rtl : pw.TextDirection.ltr,
         child: pw.Row(
           children: List<pw.Widget>.generate(
-            count,
-            (_) => pw.Expanded(
+            slots,
+            (index) => pw.Expanded(
               child: pw.Center(
-                child: _buildCircle(label: symbol, ttf: ttf),
+                child: index < count
+                    ? _buildCircle(label: symbol, ttf: ttf)
+                    : pw.SizedBox(),
               ),
             ),
           ),
