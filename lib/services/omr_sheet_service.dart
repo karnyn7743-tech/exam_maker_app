@@ -353,9 +353,9 @@ class OmrSheetService {
     int count,
     int startNumber,
     bool isAr,
-    pw.Font ttf,
-    {int? slotCount},
-  ) {
+    pw.Font ttf, {
+    int? slotCount,
+  }) {
     final slots = slotCount ?? count;
     return pw.Container(
       height: 16,
@@ -387,9 +387,9 @@ class OmrSheetService {
     int count,
     String symbol,
     bool isAr,
-    pw.Font ttf,
-    {int? slotCount},
-  ) {
+    pw.Font ttf, {
+    int? slotCount,
+  }) {
     final slots = slotCount ?? count;
     return pw.Container(
       height: 22,
