@@ -761,8 +761,11 @@ class StudentExcelService {
       final rowOpen = rowMatch.group(1)!;
       var rowBody = rowMatch.group(2)!;
       final rowClose = rowMatch.group(3)!;
+      // اجعل جزء سمات وسم الخلية غير جشع حتى يتوقف عند /> للخلية الفارغة.
+      // الصياغة الجشعة السابقة كانت تتجاوز AN5 ذات الوسم الذاتي الإغلاق
+      // وتلتقط AO5 التالية بما فيها معادلتها، فتمنع حفظ الدرجة خطأً.
       final cellPattern = RegExp(
-        r'<c\b(?=[^>]*\br="' + cellRef + r'")[^>]*(?:/>|>.*?</c>)',
+        r'<c\b(?=[^>]*\br="' + cellRef + r'")[^>]*?(?:/>|>.*?</c>)',
         dotAll: true,
       );
       if (cellPattern.hasMatch(rowBody)) {
