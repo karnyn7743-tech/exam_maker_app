@@ -69,6 +69,24 @@ void main() {
     expect(groups[0][0].y, isNot(groups[20][0].y));
   });
 
+  test('aligns second true/false group under matching first-group columns', () {
+    final groups = OmrTemplateGeometry.buildQuestionGroups(
+      buildExam(tf: 30, mcq: 0),
+    );
+    expect(groups[20][0].x, closeTo(groups[0][0].x, 0.000001));
+    expect(groups[29][0].x, closeTo(groups[9][0].x, 0.000001));
+    expect(groups[20][0].y, isNot(closeTo(groups[0][0].y, 0.000001)));
+  });
+
+  test('aligns second MCQ group under matching first-group columns', () {
+    final groups = OmrTemplateGeometry.buildQuestionGroups(
+      buildExam(tf: 0, mcq: 30),
+    );
+    expect(groups[20][0].x, closeTo(groups[0][0].x, 0.000001));
+    expect(groups[29][0].x, closeTo(groups[9][0].x, 0.000001));
+    expect(groups[20][0].y, isNot(closeTo(groups[0][0].y, 0.000001)));
+  });
+
   test('keeps every bubble inside the A5 page at the 40 + 40 maximum', () {
     final groups = OmrTemplateGeometry.buildQuestionGroups(
       buildExam(tf: 40, mcq: 40),
