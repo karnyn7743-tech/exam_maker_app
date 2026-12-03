@@ -652,7 +652,14 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
               child: CameraPreview(_cameraController!),
             )
           else
-              // إطار توجيه موسع: استغلال كامل مساحة المعاينة بعد إزالة بطاقة الملف
+            Center(
+              child: Text(
+                _statusText ?? 'جاري تهيئة الكاميرا...',
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+              ),
+            ),
+
+          // إطار توجيه موسع يستفيد من كامل مساحة معاينة الكاميرا.
           Positioned.fill(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
@@ -681,44 +688,6 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
-
-                       icon: const Icon(Icons.tune, color: Colors.white),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // إطار توجيه ورقة التظليل
-          Center(
-            child: Container(
-              width: MediaQuery.of(context).size.width * 0.85,
-              height: MediaQuery.of(context).size.height * 0.65,
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: _excelLoaded ? Colors.tealAccent : Colors.grey,
-                  width: 2.0,
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Text(
-                      _excelLoaded
-                          ? 'اضبط حدود ورقة إجابة الطالب داخل هذا الإطار'
-                          : 'يجب اختيار ملف الإكسيل أولاً لتفعيل المسح',
-                      style: const TextStyle(color: Colors.white, fontSize: 11, backgroundColor: Colors.black54),
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
