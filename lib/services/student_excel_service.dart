@@ -443,20 +443,33 @@ class StudentExcelService {
       throw Exception('لم يتم العثور على عمود الاختبار النهائي في الصف الثاني من ورقة المادة.');
     }
 
-    // الشهري: العمود الرابع من مجموعة الشهر، ويجب أن يحمل عنوان «تحريري».
+    // الشهري: نبحث عن عنوان «تحريري» داخل مجموعة الشهر ذات الأعمدة الخمسة
+    // بدلاً من افتراض أنه يقع دائماً في الإزاحة الرابعة.
     for (int monthColumn = 4; monthColumn < sheet.maxColumns; monthColumn++) {
       final monthHeader = _normalizeArabic(_extractCleanText(
         sheet.cell(CellIndex.indexByColumnRow(columnIndex: monthColumn, rowIndex: 1)),
       ));
       if (monthHeader != cleanPeriod) continue;
-      final writtenColumn = monthColumn + 3;
-      final writtenHeader = _normalizeArabic(_extractCleanText(
-        sheet.cell(CellIndex.indexByColumnRow(columnIndex: writtenColumn, rowIndex: 2)),
-      ));
-      if (writtenHeader != 'تحريري') {
-        throw Exception('العمود الرابع تحت الشهر المحدد ليس معنونا «تحريري»؛ أُوقف الحفظ لحماية بيانات الملف.');
+
+      final matchingWrittenColumns = <int>[];
+      final groupEnd = (monthColumn + 5 < sheet.maxColumns)
+          ? monthColumn + 5
+          : sheet.maxColumns;
+      for (int candidate = monthColumn; candidate < groupEnd; candidate++) {
+        final subHeader = _normalizeArabic(_extractCleanText(
+          sheet.cell(CellIndex.indexByColumnRow(columnIndex: candidate, rowIndex: 2)),
+        ));
+        if (subHeader == 'تحريري') matchingWrittenColumns.add(candidate);
       }
-      return writtenColumn;
+
+      if (matchingWrittenColumns.length != 1) {
+        throw Exception(
+          matchingWrittenColumns.isEmpty
+              ? 'تعذر العثور على عمود «تحريري» داخل مجموعة الشهر [$selectedPeriod].'
+              : 'يوجد أكثر من عمود «تحريري» داخل مجموعة الشهر [$selectedPeriod]؛ أُوقف الحفظ لتجنب الكتابة في خلية خاطئة.',
+        );
+      }
+      return matchingWrittenColumns.single;
     }
     throw Exception('اسم فترة الرصد غير موجود ضمن عناوين الصف الثاني من ورقة المادة.');
   }
