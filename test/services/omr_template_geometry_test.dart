@@ -51,7 +51,7 @@ void main() {
     );
     expect(groups, hasLength(21));
     expect(groups[0][0].y, isNot(groups[20][0].y));
-    expect(groups[20][0].x, closeTo(0.5, 0.000001));
+    expect(groups[20][0].x, closeTo(groups[0][0].x, 0.000001));
   });
 
   test('places MCQ options in four rows and starts second group after 20', () {
@@ -65,7 +65,7 @@ void main() {
     expect(groups.first, hasLength(4));
     expect(groups.first.map((b) => b.option).toList(), ['١', '٢', '٣', '٤']);
     expect(groups[0][0].y, isNot(groups[0][1].y));
-    expect(groups[20][0].x, closeTo(0.5, 0.000001));
+    expect(groups[20][0].x, closeTo(groups[0][0].x, 0.000001));
     expect(groups[0][0].y, isNot(groups[20][0].y));
   });
 
@@ -85,6 +85,38 @@ void main() {
     expect(groups[20][0].x, closeTo(groups[0][0].x, 0.000001));
     expect(groups[29][0].x, closeTo(groups[9][0].x, 0.000001));
     expect(groups[20][0].y, isNot(closeTo(groups[0][0].y, 0.000001)));
+  });
+
+  test('keeps second-group columns aligned for boundary counts', () {
+    for (final count in [21, 30, 40]) {
+      final tfGroups = OmrTemplateGeometry.buildQuestionGroups(
+        buildExam(tf: count, mcq: 0),
+      );
+      final mcqGroups = OmrTemplateGeometry.buildQuestionGroups(
+        buildExam(tf: 0, mcq: count),
+      );
+      for (final groups in [tfGroups, mcqGroups]) {
+        expect(groups[20][0].x, closeTo(groups[0][0].x, 0.000001));
+        expect(groups[count - 1][0].x,
+            closeTo(groups[count - 21][0].x, 0.000001));
+        expect(groups[20][0].y, isNot(closeTo(groups[0][0].y, 0.000001)));
+      }
+    }
+  });
+
+  test('supports the requested question-count boundaries for both types', () {
+    for (final count in [1, 19, 20, 21, 30, 40]) {
+      final tfGroups = OmrTemplateGeometry.buildQuestionGroups(
+        buildExam(tf: count, mcq: 0),
+      );
+      final mcqGroups = OmrTemplateGeometry.buildQuestionGroups(
+        buildExam(tf: 0, mcq: count),
+      );
+      expect(tfGroups, hasLength(count));
+      expect(mcqGroups, hasLength(count));
+      expect(tfGroups.every((group) => group.length == 2), isTrue);
+      expect(mcqGroups.every((group) => group.length == 4), isTrue);
+    }
   });
 
   test('keeps every bubble inside the A5 page at the 40 + 40 maximum', () {
