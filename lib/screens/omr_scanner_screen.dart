@@ -631,11 +631,16 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
           IconButton(
+            icon: const Icon(Icons.folder_open, color: Colors.white),
+            tooltip: 'اختيار ملف الإكسيل',
+            onPressed: _isProcessing ? null : _pickExcelFile,
+          ),
+          IconButton(
             icon: Icon(
               Icons.tune,
               color: _excelLoaded ? Colors.tealAccent : Colors.white,
             ),
-            tooltip: 'إعدادات الإكسيل وفترة الرصد',
+            tooltip: 'اختيار المادة وفترة الرصد',
             onPressed: _openSettingsBottomSheet,
           ),
         ],
@@ -647,90 +652,40 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
               child: CameraPreview(_cameraController!),
             )
           else
-            Center(
-              child: Text(
-                _statusText ?? 'جاري تهيئة الكاميرا...',
-                style: const TextStyle(color: Colors.white, fontSize: 14),
+              // إطار توجيه موسع: استغلال كامل مساحة المعاينة بعد إزالة بطاقة الملف
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: _excelLoaded ? Colors.tealAccent : Colors.grey,
+                    width: 2.0,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: Text(
+                      _excelLoaded
+                          ? 'اضبط حدود ورقة إجابة الطالب داخل هذا الإطار'
+                          : 'اختر ملف الإكسيل من أعلى الشاشة لتفعيل المسح',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        backgroundColor: Colors.black54,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
+          ),
 
-          // بطاقة واضحة لملف الإكسيل والمادة وفترة الرصد، مع زر تغيير الملف مباشرة
-          Positioned(
-            top: 12,
-            left: 12,
-            right: 12,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xF20B1220),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _excelLoaded ? Colors.tealAccent : Colors.redAccent,
-                  width: 1.3,
-                ),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black45, blurRadius: 8, offset: Offset(0, 3)),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        _excelLoaded ? Icons.table_view : Icons.error_outline,
-                        color: _excelLoaded ? Colors.tealAccent : Colors.redAccent,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _selectedExcelPath != null
-                              ? _selectedExcelPath!.split(Platform.pathSeparator).last
-                              : 'لم يتم اختيار ملف الإكسيل',
-                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Icon(
-                        _excelLoaded ? Icons.check_circle : Icons.warning_amber_rounded,
-                        color: _excelLoaded ? Colors.greenAccent : Colors.orangeAccent,
-                        size: 18,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _excelLoaded
-                        ? 'المادة: $_selectedSheetName     |     فترة الرصد: $_selectedPeriod'
-                        : 'اختر ملف الإكسيل أولاً، ثم حدد المادة وفترة الرصد.',
-                    style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 9),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.tealAccent,
-                            side: const BorderSide(color: Colors.tealAccent),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                          ),
-                          onPressed: _isProcessing ? null : _pickExcelFile,
-                          icon: const Icon(Icons.folder_open, size: 17),
-                          label: Text(
-                            _excelLoaded ? 'تغيير ملف الإكسيل' : 'اختيار ملف الإكسيل',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: 'اختيار المادة وفترة الرصد',
-                        onPressed: _openSettingsBottomSheet,
-                        icon: const Icon(Icons.tune, color: Colors.white),
+                       icon: const Icon(Icons.tune, color: Colors.white),
                       ),
                     ],
                   ),
