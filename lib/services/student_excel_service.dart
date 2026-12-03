@@ -431,16 +431,25 @@ class StudentExcelService {
         cleanPeriod.contains('فصلثاني') ||
         cleanPeriod.contains('الفصلالثاني');
 
-    // اقرأ موضع عنوان الاختبار النهائي نفسه من الصف الثاني.
+    // الاختبار النهائي عمود مستقل في كشف العام الدراسي؛ نطابق عنوانه
+    // حرفياً في الصف الثاني، ونرفض العناوين المكررة بدلاً من اختيار أول تطابق.
     if (isFirstFinal || isSecondFinal) {
       final expectedHeader = isFirstFinal ? 'ف1' : 'ف2';
+      final matchingColumns = <int>[];
       for (int column = 4; column < sheet.maxColumns; column++) {
         final header = _normalizeArabic(_extractCleanText(
           sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 1)),
         )).replaceAll('١', '1').replaceAll('٢', '2');
-        if (header == expectedHeader) return column;
+        if (header == expectedHeader) matchingColumns.add(column);
       }
-      throw Exception('لم يتم العثور على عمود الاختبار النهائي في الصف الثاني من ورقة المادة.');
+      if (matchingColumns.length != 1) {
+        throw Exception(
+          matchingColumns.isEmpty
+              ? 'لم يتم العثور على عمود الاختبار النهائي [$selectedPeriod] في الصف الثاني من ورقة المادة.'
+              : 'عنوان الاختبار النهائي [$selectedPeriod] مكرر في أكثر من عمود؛ أُوقف الحفظ لتجنب الكتابة في موضع خاطئ.',
+        );
+      }
+      return matchingColumns.single;
     }
 
     // الشهري: نبحث عن عنوان «تحريري» داخل مجموعة الشهر ذات الأعمدة الخمسة
@@ -759,8 +768,13 @@ class StudentExcelService {
       if (cellPattern.hasMatch(rowBody)) {
         rowBody = rowBody.replaceFirstMapped(cellPattern, (cellMatch) {
           var cellXml = cellMatch.group(0)!;
+          // افحص المعادلة في خلية الدرجة المستهدفة وحدها، لا في بقية الصف
+          // أو العمود؛ فالمعادلات المجاورة يجب أن تبقى دون أي تأثير.
           if (RegExp(r'<f(?:\s|>)').hasMatch(cellXml)) {
-            throw Exception('عمود الدرجة المحدد يحتوي على معادلة؛ أوقف الحفظ لحماية معادلات ملف Excel.');
+            throw Exception(
+              'خلية الدرجة المستهدفة $cellRef تحتوي على معادلة؛ '
+              'لم يتم تعديلها أو تعديل أي خلية أخرى. تحقق من الفترة وعمود الرصد.',
+            );
           }
           if (cellXml.contains('<is')) {
             throw Exception('خلية الدرجة تحتوي على نص منسق؛ أوقف الحفظ لحماية تنسيق المصنف.');
