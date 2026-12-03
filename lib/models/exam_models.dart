@@ -429,17 +429,23 @@ class AutomatedExamConfig {
   int trueFalseCount;
   int mcqCount;
   ChoiceSymbolType choiceSymbolType;
+  bool mcqContinuesNumbering;
 
   AutomatedExamConfig({
     this.trueFalseCount = 10,
     this.mcqCount = 10,
     this.choiceSymbolType = ChoiceSymbolType.arabicLetters,
+    this.mcqContinuesNumbering = true,
   });
+
+  int get mcqStartNumber =>
+      mcqCount <= 0 ? 0 : (mcqContinuesNumbering ? trueFalseCount + 1 : 1);
 
   Map<String, dynamic> toMap() => {
         'trueFalseCount': trueFalseCount,
         'mcqCount': mcqCount,
         'choiceSymbolType': choiceSymbolType.name,
+        'mcqContinuesNumbering': mcqContinuesNumbering,
       };
 
   factory AutomatedExamConfig.fromMap(Map<String, dynamic> map) {
@@ -456,6 +462,7 @@ class AutomatedExamConfig {
           (map['trueFalseCount'] as num?)?.toInt() ?? 10,
       mcqCount: (map['mcqCount'] as num?)?.toInt() ?? 10,
       choiceSymbolType: parsedSymbolType,
+      mcqContinuesNumbering: map['mcqContinuesNumbering'] as bool? ?? true,
     );
   }
 }

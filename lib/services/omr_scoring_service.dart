@@ -91,8 +91,15 @@ class OmrScoringService {
         incorrect++;
       }
 
+      final int itemIndex = keyItem.isTrueFalse
+          ? answerKey.trueFalseItems.indexOf(keyItem)
+          : answerKey.mcqItems.indexOf(keyItem);
+      final int questionNumber = keyItem.isTrueFalse
+          ? itemIndex + 1
+          : exam.automatedConfig.mcqStartNumber + itemIndex;
+
       items.add(OmrItemResult(
-        questionNumber: keyItem.sourceIndex + 1,
+        questionNumber: questionNumber,
         expected: expected,
         selected: selected,
         mark: question.mark,

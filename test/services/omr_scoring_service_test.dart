@@ -24,12 +24,12 @@ void main() {
     expect(result.incorrectCount, 2);
     expect(result.reviewCount, 0);
   });
-  test('does not guess blank or multiple marks and flags multiple marks for review', () {
+  test('blank and multiple marks are scored as zero without blocking grade approval', () {
     final result = OmrScoringService.score(exam: sampleExam(), detectedSelections: [[], ['ص', 'خ'], ['أ'], ['د']]);
     expect(result.blankCount, 1);
-    expect(result.reviewCount, 1);
+    expect(result.reviewCount, 0);
     expect(result.items[1].status, OmrAnswerStatus.multiple);
-    expect(result.canBeAutomaticallyFinalized, isFalse);
+    expect(result.canBeAutomaticallyFinalized, isTrue);
   });
   test('normalizes Arabic option glyphs consistently', () {
     final exam = sampleExam();

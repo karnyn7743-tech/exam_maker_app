@@ -38,6 +38,23 @@ class ExcelFileAccessService {
     return ExcelFileSelection(reference: uri, name: name);
   }
 
+  static bool isSupportedExcelName(String name) {
+    final lower = name.toLowerCase();
+    return lower.endsWith('.xlsx') || lower.endsWith('.xlsm');
+  }
+
+  static Future<String> getDisplayName(String reference) async {
+    if (isDocumentUri(reference)) {
+      final name = await _channel.invokeMethod<String>(
+        'getExcelDocumentName',
+        <String, dynamic>{'uri': reference},
+      );
+      if (name != null && name.trim().isNotEmpty) return name;
+      throw Exception('تعذر استعادة الاسم الحقيقي لملف Excel من مزود الملفات. أعد اختيار الملف.');
+    }
+    return reference.split(RegExp(r'[/\\\\]')).last;
+  }
+
   static bool isDocumentUri(String reference) =>
       reference.startsWith('content://');
 
@@ -139,11 +156,129 @@ class ExcelFileAccessService {
     await file.writeAsBytes(bytes, flush: true);
   }
 
-  static Future<void> writeBytes(String reference, Uint8List bytes) async {
+  static void _validateUnchangedPackageParts(
+    Uint8List originalBytes,
+    Uint8List updatedBytes,
+  ) {
+    final original = ZipDecoder().decodeBytes(originalBytes);
+    final updated = ZipDecoder().decodeBytes(updatedBytes);
+    final updatedFiles = <String, List<int>>{
+      for (final file in updated.files.where((file) => file.isFile))
+        file.name.replaceAll('\\\\', '/'): file.content as List<int>,
+    };
+
+    bool isMutableMetadata(String name) {
+      final normalized = name.replaceAll('\\\\', '/');
+      return normalized.startsWith('xl/worksheets/') ||
+          normalized == 'xl/calcChain.xml' ||
+          normalized == 'xl/workbook.xml' ||
+          normalized == 'xl/_rels/workbook.xml.rels' ||
+          normalized == '[Content_Types].xml';
+    }
+
+    for (final file in original.files.where((file) => file.isFile)) {
+      final name = file.name.replaceAll('\\\\', '/');
+      if (isMutableMetadata(name)) continue;
+      final before = file.content as List<int>;
+      final after = updatedFiles[name];
+      if (after == null || before.length != after.length) {
+        throw Exception('تغير أحد مكونات تنسيق المصنف أو فُقد أثناء التحديث: $name');
+      }
+      for (var i = 0; i < before.length; i++) {
+        if (before[i] != after[i]) {
+          throw Exception('تغير أحد مكونات تنسيق المصنف؛ أُوقف الحفظ لحماية التنسيقات: $name');
+        }
+      }
+    }
+
+    Map<String, String> formulaSignatures(Archive archive) {
+      final signatures = <String, String>{};
+      for (final file in archive.files.where((file) =>
+          file.isFile &&
+          file.name.replaceAll('\\\\', '/').startsWith('xl/worksheets/') &&
+          file.name.toLowerCase().endsWith('.xml'))) {
+        final document = XmlDocument.parse(
+          utf8.decode(file.content as List<int>),
+        );
+        for (final cell in document.descendants.whereType<XmlElement>().where(
+              (element) => element.name.local == 'c',
+            )) {
+          final reference = cell.getAttribute('r');
+          if (reference == null) continue;
+          for (final formula in cell.children.whereType<XmlElement>().where(
+                (element) => element.name.local == 'f',
+              )) {
+            signatures['${file.name}!$reference'] =
+                formula.toXmlString(pretty: false);
+          }
+        }
+      }
+      return signatures;
+    }
+
+    Map<String, String> cellStyleSignatures(Archive archive) {
+      final signatures = <String, String>{};
+      for (final file in archive.files.where((file) =>
+          file.isFile &&
+          file.name.replaceAll('\\\\', '/').startsWith('xl/worksheets/') &&
+          file.name.toLowerCase().endsWith('.xml'))) {
+        final document = XmlDocument.parse(
+          utf8.decode(file.content as List<int>),
+        );
+        for (final cell in document.descendants.whereType<XmlElement>().where(
+              (element) => element.name.local == 'c',
+            )) {
+          final reference = cell.getAttribute('r');
+          if (reference != null) {
+            signatures['${file.name}!$reference'] = cell.getAttribute('s') ?? '';
+          }
+        }
+      }
+      return signatures;
+    }
+
+    final originalStyles = cellStyleSignatures(original);
+    final updatedStyles = cellStyleSignatures(updated);
+    for (final entry in originalStyles.entries) {
+      if (updatedStyles[entry.key] != entry.value) {
+        throw Exception('تغير تنسيق خلية موجودة في المصنف (${entry.key})؛ أُوقف الحفظ لحماية التنسيقات.');
+      }
+    }
+
+    final originalFormulas = formulaSignatures(original);
+    final updatedFormulas = formulaSignatures(updated);
+    if (originalFormulas.length != updatedFormulas.length) {
+      throw Exception('تغير عدد معادلات المصنف؛ أُوقف الحفظ لحماية الدوال.');
+    }
+    for (final entry in originalFormulas.entries) {
+      if (updatedFormulas[entry.key] != entry.value) {
+        throw Exception('تغيرت معادلة في المصنف (${entry.key})؛ أُوقف الحفظ لحماية الدوال.');
+      }
+    }
+  }
+
+  static bool _sameBytes(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static Future<void> writeBytes(
+    String reference,
+    Uint8List bytes, {
+    Uint8List? expectedOriginalBytes,
+  }) async {
     if (bytes.isEmpty) throw Exception('لا توجد بيانات صالحة لحفظها في Excel.');
 
     final backup = await readBytes(reference);
+    if (expectedOriginalBytes != null &&
+        !_sameBytes(backup, expectedOriginalBytes)) {
+      throw Exception('تغير ملف Excel في تطبيق آخر بعد تحميله. لم تُكتب أي بيانات؛ أعد تحميل الملف ثم حاول مجددًا.');
+    }
     final backupEntries = _validateAndListEntries(backup);
+    _validateUnchangedPackageParts(backup, bytes);
     final newEntries = _validateAndListEntries(bytes);
     if (!newEntries.containsAll(backupEntries.where((name) =>
         name != 'xl/calcChain.xml')) ||
@@ -157,8 +292,9 @@ class ExcelFileAccessService {
       final readBack = await readBytes(reference);
       final savedEntries = _validateAndListEntries(readBack);
       if (!savedEntries.containsAll(newEntries) ||
-          !newEntries.containsAll(savedEntries)) {
-        throw Exception('لم تتطابق مكونات الملف بعد إعادة قراءته.');
+          !newEntries.containsAll(savedEntries) ||
+          !_sameBytes(readBack, bytes)) {
+        throw Exception('لم تتطابق بيانات الملف بعد إعادة قراءته مع البيانات المطلوب حفظها.');
       }
     } catch (error) {
       try {
@@ -166,8 +302,9 @@ class ExcelFileAccessService {
         final restored = await readBytes(reference);
         final restoredEntries = _validateAndListEntries(restored);
         if (!restoredEntries.containsAll(backupEntries) ||
-            !backupEntries.containsAll(restoredEntries)) {
-          throw Exception('لم تتطابق النسخة المستعادة مع النسخة الأصلية.');
+            !backupEntries.containsAll(restoredEntries) ||
+            !_sameBytes(restored, backup)) {
+          throw Exception('لم تتطابق بيانات الملف المستعادة مع النسخة الأصلية.');
         }
       } catch (restoreError) {
         throw Exception(

@@ -9,6 +9,8 @@ import '../models/exam_models.dart';
 import '../services/student_excel_service.dart';
 import '../services/excel_file_access_service.dart';
 import '../services/omr_registration_detector.dart';
+import '../services/omr_answer_key_service.dart';
+import '../services/omr_layout_metadata.dart';
 import '../services/omr_perspective_rectifier.dart';
 import '../services/omr_template_geometry.dart';
 import '../services/omr_bubble_detector.dart';
@@ -234,22 +236,52 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
       if (captured == null) throw Exception('فشل في معالجة بيانات الصورة.');
       final registration = OmrRegistrationDetector.detect(captured);
       if (!registration.success) throw Exception(registration.message);
-      final rectified = OmrPerspectiveRectifier.rectify(captured, registration);
 
-      if (mounted) setState(() => _statusText = 'جاري قراءة رمز الطالب ودوائر الإجابة...');
+      if (mounted) setState(() => _statusText = 'جاري قراءة رمزي تخطيط الورقة والطالب...');
       final barcodeCapture = await _qrAnalyzer.analyzeImage(photo.path);
-      final qrValues = (barcodeCapture?.barcodes ?? const <Barcode>[])
-          .map((b) => b.rawValue?.trim() ?? '').where((v) => v.isNotEmpty).toSet();
-      if (qrValues.length != 1) {
-        throw Exception(qrValues.isEmpty
-            ? 'لم يُقرأ رمز QR بوضوح. أعد التصوير.'
-            : 'تحتوي الصورة على أكثر من رمز QR؛ تعذر تحديد هوية الطالب.');
+      Map<String, dynamic>? layoutMetadata;
+      final studentQrValues = <String>{};
+      for (final barcode in barcodeCapture?.barcodes ?? const <Barcode>[]) {
+        final raw = barcode.rawValue?.trim() ?? '';
+        if (raw.isEmpty) continue;
+        final layout = OmrLayoutMetadata.tryDecode(raw);
+        if (layout != null) {
+          if (layoutMetadata != null) {
+            throw Exception('تحتوي الورقة على أكثر من رمز تخطيط.');
+          }
+          layoutMetadata = layout;
+        } else {
+          studentQrValues.add(raw);
+        }
       }
+
+      if (studentQrValues.length != 1) {
+        throw Exception(studentQrValues.isEmpty
+            ? 'لم يُقرأ رمز الطالب. تأكد من ظهور رمز الطالب أسفل الورقة.'
+            : 'تم اكتشاف أكثر من رمز طالب؛ تعذر تحديد الهوية.');
+      }
+      final String studentQr = studentQrValues.single;
+      final bool isA5Layout = layoutMetadata != null;
+      if (isA5Layout) {
+        final answerKey = OmrAnswerKeyService.resolve(widget.exam);
+        OmrLayoutMetadata.validateForExam(
+          metadata: layoutMetadata!,
+          exam: widget.exam,
+          trueFalseCount: answerKey.trueFalseCount,
+          mcqCount: answerKey.mcqCount,
+        );
+      }
+
+      final rectified = OmrPerspectiveRectifier.rectify(
+        captured,
+        registration,
+        a5: isA5Layout,
+      );
       final excelResult = await StudentExcelService.parseExcelFile(
         _selectedExcelPath!, expectedSubject: _selectedSheetName,
         targetGrade: widget.exam.header.grade, examTitle: widget.exam.header.examTitle,
       );
-      final normalizedQr = StudentExcelService.normalizeSecretCode(qrValues.single);
+      final normalizedQr = StudentExcelService.normalizeSecretCode(studentQr);
       final matches = excelResult.students
           .where((s) => StudentExcelService.normalizeSecretCode(s.secretCode) == normalizedQr).toList();
       if (matches.length != 1) {
@@ -258,7 +290,9 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
             : 'رمز الطالب مكرر في كشف الإكسيل.');
       }
       final student = matches.single;
-      final groups = OmrTemplateGeometry.buildQuestionGroups(widget.exam);
+      final groups = isA5Layout
+          ? OmrTemplateGeometry.buildQuestionGroups(widget.exam)
+          : OmrTemplateGeometry.buildLegacyQuestionGroups(widget.exam);
       final readings = OmrBubbleDetector.readAll(rectified, groups);
       final selections = readings.map((r) {
         switch (r.status) {
@@ -278,7 +312,7 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
       var committed = await OmrResultCommitService.commit(
         exam: widget.exam, scoring: scoring, excelPath: _selectedExcelPath!,
         sheetName: _selectedSheetName!, selectedPeriod: _selectedPeriod!,
-        qrSecretCode: qrValues.single,
+        qrSecretCode: studentQr,
       );
       if (committed.status == OmrCommitStatus.existingMark) {
         final overwrite = await showDialog<bool>(
@@ -296,7 +330,7 @@ class _OmrScannerScreenState extends State<OmrScannerScreen> {
           committed = await OmrResultCommitService.commit(
             exam: widget.exam, scoring: scoring, excelPath: _selectedExcelPath!,
             sheetName: _selectedSheetName!, selectedPeriod: _selectedPeriod!,
-            qrSecretCode: qrValues.single, allowOverwrite: true,
+            qrSecretCode: studentQr, allowOverwrite: true,
           );
         }
       }

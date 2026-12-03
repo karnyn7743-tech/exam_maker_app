@@ -527,6 +527,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     ChoiceSymbolType symbolType =
         ChoiceSymbolType.arabicLetters;
+    bool mcqContinuesNumbering = true;
 
     if (!mounted) return;
 
@@ -563,8 +564,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 TextField(
                   controller: tfCountCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setDlgState(() {}),
                   decoration: const InputDecoration(
-                    labelText: 'عدد فقرات الصح والخطأ (ص / خ)',
+                    labelText: 'عدد فقرات الصح والخطأ (0–40)',
                     prefixIcon: Icon(
                       Icons.check_circle_outline,
                       color: Color(0xFF1B5E20),
@@ -576,8 +579,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 TextField(
                   controller: mcqCountCtrl,
                   keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => setDlgState(() {}),
                   decoration: const InputDecoration(
-                    labelText: 'عدد فقرات الاختيار من متعدد',
+                    labelText: 'عدد فقرات الاختيار من متعدد (0–40)',
                     prefixIcon: Icon(
                       Icons.format_list_numbered,
                       color: Color(0xFF1B5E20),
@@ -651,6 +656,57 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                const Text(
+                  'طريقة ترقيم فقرات الاختيار من متعدد:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('متابعة الترقيم بعد الصح والخطأ'),
+                      selected: mcqContinuesNumbering,
+                      selectedColor: const Color(0xFF1B5E20),
+                      labelStyle: TextStyle(
+                        color: mcqContinuesNumbering ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (value) => setDlgState(() => mcqContinuesNumbering = true),
+                    ),
+                    ChoiceChip(
+                      label: const Text('البدء من الرقم 1'),
+                      selected: !mcqContinuesNumbering,
+                      selectedColor: const Color(0xFF1B5E20),
+                      labelStyle: TextStyle(
+                        color: !mcqContinuesNumbering ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      onSelected: (value) => setDlgState(() => mcqContinuesNumbering = false),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Builder(
+                  builder: (_) {
+                    final previewTf = int.tryParse(tfCountCtrl.text.trim()) ?? 0;
+                    final previewMcq = int.tryParse(mcqCountCtrl.text.trim()) ?? 0;
+                    final firstNumber = mcqContinuesNumbering ? previewTf + 1 : 1;
+                    return Text(
+                      previewMcq == 0
+                          ? 'لا توجد فقرات اختيار من متعدد.'
+                          : 'سيبدأ ترقيم الاختيار من متعدد من الرقم $firstNumber.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFF1B5E20),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -664,11 +720,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 backgroundColor: const Color(0xFF1B5E20),
               ),
               onPressed: () {
-                final tf =
-                    int.tryParse(tfCountCtrl.text.trim()) ?? 10;
+                final tf = int.tryParse(tfCountCtrl.text.trim());
+                final mcq = int.tryParse(mcqCountCtrl.text.trim());
 
-                final mcq =
-                    int.tryParse(mcqCountCtrl.text.trim()) ?? 10;
+                if (tf == null || mcq == null ||
+                    tf < 0 || tf > 40 || mcq < 0 || mcq > 40 ||
+                    (tf == 0 && mcq == 0)) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    const SnackBar(
+                      content: Text('اختر عددًا من 0 إلى 40 لكل نوع، ولا يمكن أن يكون النوعان صفرًا معًا.'),
+                    ),
+                  );
+                  return;
+                }
 
                 Navigator.pop(ctx);
 
@@ -676,6 +740,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   tfCount: tf,
                   mcqCount: mcq,
                   symbolType: symbolType,
+                  mcqContinuesNumbering: mcqContinuesNumbering,
                 );
               },
               child: const Text(
@@ -696,8 +761,11 @@ class _HomeScreenState extends State<HomeScreen> {
     required int tfCount,
     required int mcqCount,
     required ChoiceSymbolType symbolType,
+    required bool mcqContinuesNumbering,
   }) {
     final List<QuestionModel> generatedQuestions = [];
+    final int mcqStartNumber =
+        mcqCount <= 0 ? 0 : (mcqContinuesNumbering ? tfCount + 1 : 1);
 
     if (tfCount > 0) {
       final buffer = StringBuffer();
@@ -746,9 +814,10 @@ class _HomeScreenState extends State<HomeScreen> {
         'ظلل الدائرة التي تمثل الإجابة الصحيحة لكل فقرة من الفقرات الآتية:',
       );
 
-      for (int i = 1; i <= mcqCount; i++) {
+      for (int i = 0; i < mcqCount; i++) {
+        final questionNumber = mcqStartNumber + i;
         buffer.writeln(
-          '$i - ........................................ $choicesStr',
+          '$questionNumber - ........................................ $choicesStr',
         );
       }
 
@@ -781,6 +850,7 @@ class _HomeScreenState extends State<HomeScreen> {
         trueFalseCount: tfCount,
         mcqCount: mcqCount,
         choiceSymbolType: symbolType,
+        mcqContinuesNumbering: mcqContinuesNumbering,
       ),
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),

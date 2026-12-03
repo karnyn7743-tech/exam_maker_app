@@ -732,8 +732,12 @@ class _GradeScannerScreenState extends State<GradeScannerScreen> {
 
         final bytes = await ExcelFileAccessService.readBytes(lastFile);
         final sheets = await compute(_extractSheetNamesIsolate, bytes);
-        final fileName = prefs.getString('last_excel_file_name') ??
-            lastFile.split('/').last;
+        final savedName = prefs.getString('last_excel_file_name');
+        final fileName = (savedName != null &&
+                ExcelFileAccessService.isSupportedExcelName(savedName))
+            ? savedName
+            : await ExcelFileAccessService.getDisplayName(lastFile);
+        await prefs.setString('last_excel_file_name', fileName);
 
         final savedSheet = prefs.getString('last_sheet_$fileName');
         final validSheet = (savedSheet != null && sheets.contains(savedSheet))
@@ -1012,7 +1016,11 @@ class _GradeScannerScreenState extends State<GradeScannerScreen> {
 
       if (result['success'] == true) {
         final updatedBytes = result['updatedBytes'] as Uint8List;
-        await ExcelFileAccessService.writeBytes(_excelFilePath!, updatedBytes);
+        await ExcelFileAccessService.writeBytes(
+          _excelFilePath!,
+          updatedBytes,
+          expectedOriginalBytes: originalBytes,
+        );
 
         final readBack = await ExcelFileAccessService.readBytes(_excelFilePath!);
         final verification = await compute(_verifySavedGradeIsolate, {
@@ -1023,7 +1031,11 @@ class _GradeScannerScreenState extends State<GradeScannerScreen> {
           'gradeVal': gradeVal,
         });
         if (verification['verified'] != true) {
-          await ExcelFileAccessService.writeBytes(_excelFilePath!, originalBytes);
+          await ExcelFileAccessService.writeBytes(
+            _excelFilePath!,
+            originalBytes,
+            expectedOriginalBytes: readBack,
+          );
           throw Exception(
             'لم يتم العثور على الدرجة في موضعها بعد إعادة فتح المصنف؛ تمت استعادة النسخة السابقة. ${verification['reason'] ?? ''}',
           );
